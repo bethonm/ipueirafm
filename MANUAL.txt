@@ -1,0 +1,425 @@
+============================================================
+MANUAL DA PÁGINA/APP DA RÁDIO — COMO USAR E CONFIGURAR
+============================================================
+
+O QUE É
+-------
+É uma página instalável (PWA): a pessoa abre o link, toca em
+play e escuta a rádio; se quiser, instala o ícone no celular
+como se fosse um aplicativo. Não é aplicativo de Play Store.
+A hospedagem no GitHub Pages é gratuita. Quem transmite o
+áudio continua sendo o seu serviço de streaming atual.
+
+ESTRUTURA DO PROJETO
+--------------------
+  index.html            a página (não precisa editar)
+  style.css             o visual (não precisa editar)
+  app.js                o funcionamento (não precisa editar)
+  config.js             A CONFIGURAÇÃO (editor ou este arquivo)
+  Editar_App.pyw        EDITOR VISUAL (raiz; não vai p/ publicação)
+  og.png                imagem de compartilhamento 1200x628
+  manifest.webmanifest  nome e ícones do app instalado
+  sw.js                 cache/atualização (não precisa editar)
+  logo/                 PASTA DA LOGO (logo.png)
+  slides/               PASTA DOS SLIDES/comerciais (fotos)
+  icons/                ícones do aplicativo instalado
+  MANUAL.txt            este manual
+  PASSO_A_PASSO.txt     resumo rápido de publicação
+
+REGRA DE OURO: configure pelo Editar_App.pyw (recomendado: ele
+atualiza manifest/index/cache e gera ícones/og ao trocar a logo)
+ou, na mão, só no config.js e nas pastas logo/ e slides/.
+
+------------------------------------------------------------
+1. TROCAR A LOGO
+------------------------------------------------------------
+1. Coloque a logo nova na pasta logo/, com o nome logo.png,
+   substituindo a atual.
+2. Pode ser retangular ou quadrada: a página ajusta sem
+   cortar, numa caixa branca. Nome e slogan já vão na logo;
+   a tela não repete essas informações.
+3. A logo é sempre o arquivo local logo/logo.png (PNG).
+   Logo por link https:// ou logo.jpg NÃO é aceita pelo editor:
+   sem o arquivo na pasta não dá para gerar ícones/og nem
+   publicar junto. Converta para PNG e use logo/logo.png.
+4. CLICAR NA LOGO abre o site oficial em nova aba. Hoje o
+   campo site do config.js está preenchido com
+   https://ipueirafm.ismyradio.com/
+5. ÍCONE DO APP INSTALADO: trocando a logo PELO EDITOR (PNG),
+   os ícones (192/512/maskable/apple/favicon) e a imagem de
+   compartilhamento og.png 1200x628 são GERADOS da logo nova
+   ao aplicar. Na mão, substitua icons/ mantendo nomes/tamanhos.
+
+------------------------------------------------------------
+2. SLIDES DE FOTOS, TEXTOS E COMERCIAIS DE ANUNCIANTES
+------------------------------------------------------------
+A área de slides fica abaixo da faixa hora/data/temperatura
+(que fica abaixo da logo) e acima do play
+(recomendado: o comercial é visto antes de tocar). Para
+pôr abaixo do play, mude posicaoSlides para "abaixo" no
+config.js. Ela passa sozinha e tem
+setas, pontinhos, arrastar no celular e botão "Pausar slides".
+
+1. Coloque as fotos dos comerciais na pasta slides/.
+   Tamanho ideal: 1200x628 (deitada) — a caixa do slide é
+   exatamente essa proporção e a arte aparece INTEIRA.
+   Outro tamanho também aparece inteiro, com fundo nas
+   laterais (nunca cortado).
+   Nome com espaço e acento funciona.
+2. No config.js, na lista slides, cada bloco é um slide:
+
+     {
+       imagem: "slides/nome-da-foto.png",
+       titulo: "Nome do anunciante",
+       texto: "Promoção, endereço, telefone...",
+       link: "https://site-ou-whatsapp-do-anunciante",
+       segundos: 6
+     },
+
+   - imagem: foto da pasta slides/ ou "" para slide só de texto.
+   - titulo/texto: aparecem sobre a foto ou no slide de texto.
+     Pode deixar "" se a foto já tiver tudo escrito.
+   - link: clicar no slide abre em nova aba. Vazio ou sem
+     https:// = slide sem clique.
+   - segundos: tempo de cada slide na tela (de 3 a 30).
+3. Para adicionar um slide, copie um bloco inteiro e troque
+   os dados. Para tirar, apague o bloco. slides: [] esconde
+   a área inteira. Máximo de 30 slides.
+4. Os slides de exemplo que vêm no pacote são só exemplos:
+   troque pelos comerciais de verdade antes de divulgar.
+5. Se o nome da foto estiver errado, o slide avisa na tela
+   "Imagem do comercial não carregou" com o nome conferido.
+
+------------------------------------------------------------
+3. MUDAR AS CORES DO APP
+------------------------------------------------------------
+No editor (aba Cores), o campo "Retângulo do app" muda só a
+caixa central, sem mexer no fundo. "Automático" volta ao
+transparente. No config.js é o campo cartao.
+
+No config.js, bloco cores. Mude os códigos no formato
+#RRGGBB (cerquilha + 6 letras/números). Cor inválida é
+ignorada e vale a cor padrão — não quebra a página.
+
+  cores: {
+    fundo: "#0b1026",       fundo da página (parte de baixo)
+    fundo2: "#1b2450",      fundo da página (parte de cima)
+    destaque: "#f2c14e",    botão play, títulos e detalhes
+    destaque2: "#d99a26",   segundo tom do destaque (degradê)
+    texto: "#ffffff",       texto principal
+    textoSuave: "#c9cdea"   textos secundários e status
+  }
+
+Exemplos prontos (copie os valores):
+- Azul-marinho e amarelo (atual): fundo #071633, fundo2 #0b2a6b,
+  destaque #ffd400, destaque2 #f5a800.
+- Vinho e dourado: fundo #2b0a12, fundo2 #571c2a,
+  destaque #f2c14e, destaque2 #d99a26.
+- Verde e branco: fundo #06281c, fundo2 #0d4d33,
+  destaque #25d366, destaque2 #128c4a.
+- Preto e laranja (cores da logo): fundo #14100c,
+  fundo2 #2b1d12, destaque #ff8a00, destaque2 #e65100.
+
+Dica: fundo escuro com texto claro lê melhor no celular.
+Depois de mudar, recarregue a página para ver o resultado.
+
+As cores mudam SÓ pelo editor (aba Cores) ou pelo bloco
+cores do config.js — não há botão de cores dentro do app.
+
+------------------------------------------------------------
+4. STREAM (O ÁUDIO DA RÁDIO)
+------------------------------------------------------------
+No config.js, linha streamUrl: cole o link de escuta entre
+as aspas. O link PRECISA começar com https:// — stream só
+http:// é bloqueado pelo navegador na página segura e a
+página avisa sem fingir que está tocando.
+
+Se não tocar: confira se a rádio/encoder/AutoDJ está no ar
+no painel do streaming e copie o link de escuta exatamente
+como aparece lá (sem trocar http por https, sem mudar a
+porta). NUNCA coloque senha no config.js: o repositório do
+GitHub é público e qualquer pessoa pode ver o arquivo.
+
+MÚSICA EM EXECUÇÃO: a página procura sozinha no servidor
+do stream (status do Icecast/Shoutcast) e mostra a caixa
+"Tocando agora" com o título, atualizando a cada 20s
+tocando (40s parado). Título velho some na 2ª falha
+seguida (no máximo ~40s tocando, ~80s parado) ou ao parar — não fica música antiga na tela.
+Se o painel do streaming der um endereço próprio de
+"tocando agora", cole no campo musicaAtualUrl do config.js.
+Sem título de verdade (servidor não expõe, bloqueia a
+leitura ou está fora do ar), a caixa fica escondida, sem
+inventar música. Para o título existir, o programa que
+transmite (Salamandra/encoder) precisa enviar o nome da
+música ao servidor de streaming.
+
+HORA CERTA, CALENDÁRIO E TEMPERATURA: faixa abaixo da logo
+com a hora certa GRANDE em cima e, embaixo, data e
+temperatura lado a lado. Relógio ao vivo, dia da semana/data e temperatura da
+cidade (via Open-Meteo gratuito, sem chave, atualizando a
+cada 15 min). Na Ipueira a temperatura vem LIGADA para
+Ipueira-RN (latitude/longitude já preenchidas). Ligue/desligue com
+mostrarRelogio/mostrarTemperatura no config.js; latitude e
+longitude são editáveis. Se a busca do clima falhar, some
+só a temperatura — hora e data continuam, sem inventar.
+
+VOLUME AO ABRIR: campo volumeInicial no config.js, de 0 a
+100 (80 = 80%). Vale ao abrir o app; o ouvinte ajusta na
+barra. No iPhone/iPad o Safari ignora o volume da página.
+
+------------------------------------------------------------
+5. REDES SOCIAIS, SITE E WHATSAPP
+------------------------------------------------------------
+No config.js, cole os links completos https://:
+  site (hoje preenchido com o site oficial
+  https://ipueirafm.ismyradio.com/; é o destino do clique na
+  logo e do ícone de site), instagram, facebook,
+  youtube, tiktok. Link com senha embutida é recusado.
+Campo vazio ou link sem https:// = ícone escondido.
+Os ícones aparecem redondos, na cor de cada rede.
+
+WHATSAPP: campo whatsapp, só números com DDI e DDD.
+Exemplo: whatsapp: "5583999999999"
+Isso liga o ícone do WhatsApp e o botão "Pedir música".
+Atenção: o número fica visível no repositório público.
+
+------------------------------------------------------------
+6. NOME, SLOGAN E CIDADE
+------------------------------------------------------------
+No config.js: nome alimenta título da aba, compartilhar,
+status e tela de bloqueio; slogan entra no compartilhar;
+cidade (hoje "Ipueira-RN") aparece na faixa de temperatura e no
+campo de álbum da tela de bloqueio. A tela não repete
+nome/slogan porque já estão na logo. O nome do aplicativo
+INSTALADO e as cores de abertura ficam no
+manifest.webmanifest — "edite só o config" vale para o uso
+normal, não para esses dois.
+
+------------------------------------------------------------
+7. PUBLICAR GRÁTIS NO GITHUB PAGES
+------------------------------------------------------------
+1. Crie uma conta gratuita em github.com (se ainda não tiver).
+2. Clique em + (canto superior direito) > New repository.
+3. Nome do repositório: ipueirafm949 (vira o final do endereço;
+   pode usar outro, sem espaços e sem acentos).
+4. Deixe como Public e clique em Create repository.
+5. Na página do repositório, clique em "uploading an existing
+   file" (ou Add file > Upload files).
+6. Envie SÓ os arquivos do app (lista branca): index.html,
+   style.css, app.js, config.js, manifest.webmanifest, sw.js,
+   og.png e as pastas icons, logo e slides, mantendo os nomes.
+   NÃO envie Editar_App.pyw, MANUAL.txt, PASSO_A_PASSO.txt,
+   backups (.bak), .env, notas nem o .zip. O zip gerado pelo
+   editor (APLICAR e gerar zip) já vem só com essa lista.
+7. Clique em Commit changes.
+8. Abra Settings > Pages.
+9. Em "Build and deployment", Source: Deploy from a branch.
+   Branch: main, pasta: / (root). Clique em Save.
+10. Aguarde 1 a 2 minutos e recarregue Settings > Pages.
+    O endereço aparece no topo, parecido com:
+    https://seu-usuario.github.io/ipueirafm949/
+
+ATUALIZAR DEPOIS: edite o arquivo no GitHub (clique nele >
+lápis > Commit changes) ou envie a versão nova por cima.
+A página busca a versão nova primeiro; o cache entra sem internet ou com rede lenta
+(prazo de 4 segundos). Quem já instalou pode precisar fechar e abrir
+o aplicativo para ver a mudança.
+
+------------------------------------------------------------
+8. COMO O OUVINTE USA
+------------------------------------------------------------
+- Play/pausa no botão grande; a linha abaixo mostra o estado
+  ("Toque em ▶ para ouvir", "Você está ouvindo...", erro).
+- Se a conexão cair, reconecta sozinha (até 8 tentativas
+  seguidas; depois avisa e para, e tenta de novo quando a
+  internet do aparelho voltar).
+- Botão de mudo (mute) e controle de volume. No iPhone/iPad
+  o Safari ignora o volume da página: fica só o mudo e os
+  botões físicos do aparelho.
+- "Desligar: não/15 min/30 min/1 hora" desliga sozinho.
+- Botão "Instalar o app": no Android pode instalar
+  direto; senão mostra o caminho do aparelho. No iPhone:
+  Compartilhar > Adicionar à Tela de Início.
+- "Compartilhar no WhatsApp" e "Copiar link" divulgam a página.
+- Clicar na logo abre o site oficial; ícones das redes
+  abrem os perfis da rádio.
+- Faixa com a hora do aparelho, data e temperatura de Ipueira-RN.
+- Slides passam sozinhos; clicar abre o anunciante.
+
+------------------------------------------------------------
+9. PROBLEMAS COMUNS
+------------------------------------------------------------
+- Não toca / erro de conexão: rádio fora do ar, link errado
+  ou stream só http://. Veja a seção 4.
+- Logo não aparece: confira se o arquivo está na pasta logo/
+  com o nome da linha logo: do config.js.
+- Slide em branco: nome da foto diferente do config.js.
+  O próprio slide avisa o nome que ele procurou.
+- Ícone de rede não aparece: campo vazio ou link sem https://.
+- Cor não mudou: código fora do formato #RRGGBB ou cache;
+  recarregue a página.
+- Instalação não aparece: precisa estar publicado em HTTPS
+  (GitHub Pages); abrindo o arquivo no computador não instala.
+- Mudança não aparece: aguarde o GitHub atualizar (1-2 min),
+  recarregue e, no app instalado, feche e abra de novo.
+
+------------------------------------------------------------
+10. LIMITES HONESTOS
+------------------------------------------------------------
+- Sem o stream respondendo em HTTPS, a página abre mas NÃO toca.
+- O GitHub Pages hospeda só a página; o áudio continua no
+  seu serviço de streaming.
+- O repositório é público: stream e WhatsApp ficam visíveis.
+  Nunca coloque senha em nenhum arquivo do pacote.
+- Antes de divulgar, teste no celular: som, instalação,
+  tela bloqueada, compartilhar e os slides.
+
+------------------------------------------------------------
+EDITOR VISUAL (Editar_App.pyw) E AUTOPLAY
+------------------------------------------------------------
+Na raiz do projeto fica o Editar_App.pyw (precisa do Python
+3 instalado no PC). Dê dois cliques: abre a janela de edição
+e o app no navegador em moldura de celular 360x640.
+Edite nome, slogan,
+cidade, site, streaming, WhatsApp, redes, cores, slides,
+logo, volume, posição dos slides, relógio/temperatura,
+AUTOPLAY (tocar sozinho ao abrir) e, na aba Tela/Textos,
+TODOS os textos visíveis da tela e mensagens: rótulo
+Tocando agora, status (parado/tocando/conectando/sinal
+instável/transmissão encerrou/nova tentativa em {segundos}),
+botões, opções de desligar, mensagens de instalar, erros
+de stream (sem link/inválido/com senha/http), reserva de
+copiar link ({link}), mensagem de pedir música e aviso de
+imagem de slide quebrada ({imagem}); {nome}, {slogan} e
+{minutos} também trocam sozinhos. E os TAMANHOS (hora,
+data/temperatura, título/texto do slide, música, status,
+botões e altura da logo).
+EDITAR NÃO GRAVA NADA: ao digitar/escolher no editor, nenhum
+arquivo da pasta muda — é só memória. A prévia no navegador
+NÃO atualiza sozinha por padrão: clique em "Atualizar prévia"
+para ver como ficou (prévia NÃO é salvamento), ou ligue
+"Atualizar prévia ao editar" para voltar ao tempo real.
+O editor NÃO salva automaticamente: só APLICAR grava. A janela mostra
+"Alterações não aplicadas" enquanto houver edição pendente.
+Quem quiser pode ligar "Salvar automaticamente após
+inatividade" (vem DESLIGADO; segundos configuráveis, ex.:
+30): ligado, ele só aplica sozinho, SEM gerar zip (com backup e aviso na
+janela) só se houver mudança válida e você ficar inativo
+esse tempo. A contagem começa quando você LIGA a opção
+(inatividade anterior não conta) e pausa enquanto houver
+diálogo aberto na janela do editor. Fechando a janela com alterações pendentes,
+ele pergunta Aplicar, Descartar ou Cancelar.
+EDITANDO O config.js NA MÃO: o editor entende texto
+concatenado com + (ex.: nome: "Mor" + "iá") e conta
+numérica simples (ex.: volumeInicial: 40+40). Se o arquivo
+estiver fora do formato que ele entende com segurança
+(variável solta, função, campo desconhecido, código fora do
+objeto), o editor AVISA e recusa abrir/aplicar/salvar
+sozinho até você corrigir — nada é lido pela metade nem
+apagado em silêncio. Restaure um backup config.js.bak-* se
+precisar.
+TIPO ERRADO TAMBÉM RECUSA: campo conhecido presente com
+tipo incompatível não vira padrão nem é apagado. Exemplos
+que o editor recusa até corrigir: autoplay: "false" (com
+aspas), volumeInicial: "80", nome: 123, cores/textos/
+tamanhos que não sejam objeto { ... }, slides que não seja
+lista de objetos, segundos: "6", qualquer campo null onde
+não cabe e escape unicode inválido (ex.: "\uZZZZ"). Campo
+AUSENTE, esse sim, continua valendo o padrão: para voltar
+um campo ao padrão, apague a linha dele.
+Há DOIS botões de aplicar, e nenhum dos dois é automático:
+"SÓ APLICAR (sem zip)" grava na pasta do projeto (config.js
+com backup datado antes, manifest/título e versão do cache)
+SEM gerar zip nenhum — use no dia a dia. "APLICAR e gerar
+zip" grava igual e ainda gera o zip pronto para publicar na
+pasta do projeto, com nome seguro sem acento; use só quando
+for publicar. Os dois preparam tudo antes de gravar (se
+falhar, nada fica pela metade); DESCARTAR volta ao original. O editor NÃO vai
+no zip de publicação (o GitHub Pages não precisa dele) —
+guarde-o na sua pasta do projeto.
+Autoplay: ligável no editor ou no campo autoplay do
+config.js. Vem DESLIGADO. Ligado, o app tenta tocar
+IMEDIATAMENTE ao abrir e de novo ao voltar o foco. Se o
+Chrome/Safari bloquear som sem toque (regra do navegador,
+nenhum site fura de forma garantida; app instalado costuma
+ter mais permissão), aparece o aviso grande 'Toque para
+ouvir' (texto editável na aba Tela/Textos) em faixa no rodapé,
+SEM cobrir a tela: compartilhar, instalar e os controles
+continuam clicáveis, e o × fecha o aviso sem tocar. Um toque
+no aviso ou em área neutra inicia — toque em compartilhar/
+redes/slide NÃO inicia. Nunca finge que está tocando.
+Cache: a página busca a versão nova primeiro com prazo de
+4 segundos; rede lenta/sem internet cai para o cache.
+TOKEN DO STREAM: o endereço de streaming desta rádio tem um
+token (?token=...) no config.js. Publicando em repositório
+público do GitHub, qualquer pessoa pode ver e usar esse
+endereço (e ele fica no histórico do git). Se isso for
+problema, peça ao streaming um link sem token antes de
+publicar, ou rotacione o token no painel se houver abuso.
+Nunca cole senha de painel no config.js.
+
+------------------------------------------------------------
+CORREÇÕES DE IMAGEM E PUBLICAÇÃO (v2.22/v1.13)
+------------------------------------------------------------
+- Slide: caixa 1200x628 de verdade; arte ideal INTEIRA.
+  Foto fora da proporção: inteira, fundo nas laterais.
+  Legenda compacta não cobre a arte.
+- Logo: caixa abraça a arte, sem branco sobrando; maior.
+- Zip de publicação por LISTA BRANCA: só arquivos do app
+  (sem editor, manuais, backup, .env, notas ou atalhos).
+- Editor valida imagem de verdade (tipo/dimensões/peso até
+  2 MB), avisa foto fora de 1200x628 e nome repetido, e a
+  prévia é moldura de celular 360x640 servindo só a lista
+  branca no 127.0.0.1 (backup/.env não são servidos).
+- Aplicar grava por arquivo temporário + troca (atômico),
+  backup do config com nome único, rollback se falhar.
+- Prévia com token de sessão: só o navegador aberto pelo
+  editor vê a prévia/config; site estranho apontando para o
+  127.0.0.1 recebe 403. Logo gigante/truncada ou com extensão
+  trocada é recusada antes de decodificar (logo até 3000px/
+  6 megapixels; foto de slide até 6000px/24 megapixels).
+- config.js salvo em cp1252 (Bloco de Notas antigo) aplica de
+  verdade e é regravado em UTF-8. Pasta/arquivo que seja
+  atalho (symlink) para fora do projeto: aplicar recusa.
+- Aviso do autoplay em faixa no rodapé, sem cobrir a tela,
+  com × para fechar. Slides/logo/ícones vistos online ficam
+  em cache para abrir offline; config.js nunca vem de cache
+  velho do navegador.
+- Hora certa = hora do APARELHO do ouvinte (sem fuso fixo).
+- Textos da tela: 47 editáveis. Fora do editor, declarados:
+  rótulos de acessibilidade, aviso sem JavaScript e metas
+  de compartilhamento (atualizadas ao aplicar).
+- Cor ausente no config = cor padrão; cor inválida no app
+  é ignorada, no editor barra aplicar até corrigir.
+- Compartilhamento: og.png 1200x628. Para a prévia do
+  WhatsApp ficar perfeita, após publicar o endereço final
+  pode ser colocado como og:image absoluto no index.html.
+
+CAMPOS NUMÉRICOS DO EDITOR (v2.27/v1.18): segundos do slide,
+volume, tamanhos, latitude/longitude e segundos do salvar
+automático aceitam espaços e vírgula decimal (ex.: "6,0",
+"6.0", "-8,359"); decimal real arredonda (ex.: "6,5" vira 7)
+e campo vazio de segundos/volume/tamanho usa o padrão (6/80/
+padrão da tela) — SEMPRE com aviso visível na janela e na
+confirmação do APLICAR e no aviso do salvar automático,
+nunca em silêncio; adicionar/remover/mover slide não apaga
+esses avisos. Valor inválido ou gigante barra o APLICAR
+mostrando resumo do que foi digitado, sem descartar o campo. Abrir o editor
+ou trocar de slide NÃO apaga título/texto/segundos do slide.
+
+ABA SLIDES / COMERCIAIS DO EDITOR: o botão grande verde
+"＋ NOVO COMERCIAL" fica no TOPO da aba, sempre visível.
+Clicar adiciona um comercial novo já selecionado, com o
+cursor no Título (só na memória — nada gravado até
+SÓ APLICAR/APLICAR). Logo abaixo, em outra linha, ficam
+Remover, Subir, Descer e Foto… — todos visíveis mesmo na
+janela mínima e com a escala do Windows ampliada. Máximo de 30
+comerciais.
+
+RODAPÉ DO EDITOR SEMPRE VISÍVEL: indicador de alterações,
+salvar automaticamente, prévia, status e os botões Abrir
+prévia / SÓ APLICAR / APLICAR e gerar zip / DESCARTAR ficam
+fixos embaixo, mesmo na janela mínima e com a escala do
+Windows ampliada (125/150/200%) — quem rola é a aba, com
+rolagem própria, e nenhum campo fica cortado. A janela já
+abre maior conforme a escala, sem passar da tela.

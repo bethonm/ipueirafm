@@ -1,0 +1,16 @@
+PASTA DOS SLIDES / COMERCIAIS
+=============================
+Coloque aqui as fotos dos comerciais e avisos.
+
+- Tamanho ideal: 1200x628 (deitada). A caixa do slide tem
+  exatamente essa proporção: a arte aparece INTEIRA.
+- Outro tamanho também aparece INTEIRO, com fundo nas
+  laterais — nunca cortado. Foto até 2 MB (o editor valida
+  tipo, dimensões e peso de verdade).
+- Depois cadastre o slide no editor ou na lista slides do
+  config.js (imagem, titulo, texto, link, segundos).
+- Slide só de texto não precisa de foto: imagem: "".
+- Os arquivos exemplo-*.png são exemplos: troque pelos
+  comerciais de verdade antes de divulgar.
+
+Veja o MANUAL.txt na pasta principal.

@@ -25,14 +25,14 @@ window.RADIO_CONFIG = {
     cartao: ""
   },
 
-  streamUrl: "https://morcast.caster.fm:15188/Tiov4?token=cbf412b22f3fd69cdcbcbce2513ac1dd",
+  streamUrl: "https://sapircast.caster.fm:16249/A9KmM?token=2da18306af1cfb49192b2b2c65e8c5c8",
 
   // Volume ao abrir o app: de 0 a 100 (iPhone ignora).
-  volumeInicial: 20,
+  volumeInicial: 80,
 
   // Autoplay: true tenta tocar sozinho ao abrir. O navegador
   // pode bloquear som sem toque; aí o primeiro toque inicia.
-  autoplay: true,
+  autoplay: false,
 
   // Música em execução: vazio = procura sozinho no servidor
   // do stream (Icecast/Shoutcast). Sem título real, esconde.
@@ -44,11 +44,11 @@ window.RADIO_CONFIG = {
   latitude: -6.814,
   longitude: -37.199,
 
-  whatsapp: "5581998666814",
-  site: "https://ipueirafm.ismyradio.com/",
+  whatsapp: "",
+  site: "https://naboaweb.ismyradio.com",
   instagram: "",
   facebook: "",
-  youtube: "https://www.youtube.com/@bethopagodinhoradio",
+  youtube: "",
   tiktok: "",
 
   // Posição dos slides: "acima" ou "abaixo" do play.
@@ -132,13 +132,6 @@ window.RADIO_CONFIG = {
       titulo: "",
       texto: "",
       link: "",
-      segundos: 6
-    },
-    {
-      imagem: "",
-      titulo: "Anúncie Aqui!",
-      texto: "Fale com agente pelo: (81) 9 9866-6814",
-      link: "https://www.youtube.com/@bethopagodinhoradio",
       segundos: 6
     }
   ]
