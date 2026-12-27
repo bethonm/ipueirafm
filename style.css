@@ -574,3 +574,14 @@ body.autoplay-aviso .card { max-height: calc(100dvh - 100px); }
   .sleep-row select { min-height: 36px; }
   .social a { width: 36px; height: 36px; }
 }
+
+/* Player da Caster.fm e página com rolagem normal (nada cortado no celular) */
+.caster { display: block; width: 100%; height: 320px; border: 0; flex: none; }
+html, body { height: auto; overflow-y: auto; }
+body { min-height: 100dvh; }
+.card { max-height: none; overflow: visible; }
+.caster-wrap { width: 100%; height: 320px; overflow: hidden; flex: none; }
+.caster { transform-origin: 0 0; max-width: none; }
+.caster-sleep { flex: none; min-height: 40px; border-radius: 20px; padding: 0 14px; background: #071633; color: #fff; border: 1px solid #ffffff33; font: inherit; }
+.caster-wrap { position: relative; min-width: 0; } .caster { position: absolute; left: 0; top: 0; }
+.caster { width: 660px; }

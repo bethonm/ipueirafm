@@ -1417,7 +1417,7 @@ def gerar_icones_e_og(logo_bytes):
 
 # Lista branca do zip de publicação: SÓ estes arquivos do app.
 # Nada de varrer a pasta (.env, notas, backup, editor, symlink fora).
-ARQUIVOS_PUBLICAR = ["index.html", "style.css", "app.js", "config.js",
+ARQUIVOS_PUBLICAR = ["index.html", "player.html", "style.css", "app.js", "config.js",
                      "manifest.webmanifest", "sw.js", "og.png",
                      "icons/icon-192.png", "icons/icon-512.png",
                      "icons/maskable-512.png", "icons/apple-touch-icon.png",
@@ -1563,7 +1563,7 @@ def aplicar(raiz, cfg, pendentes=None, progresso=None, gerar_zip=True):
             "aplicar para não gravar fora dela. Abra o editor na "
             "pasta de verdade do projeto.")
     alvos = ["config.js", "index.html", "manifest.webmanifest",
-             "sw.js", "og.png", "logo", "icons", "slides",
+             "sw.js", "og.png", "player.html", "logo", "icons", "slides",
              "icons/icon-192.png", "icons/icon-512.png",
              "icons/maskable-512.png", "icons/apple-touch-icon.png",
              "icons/favicon-64.png"]

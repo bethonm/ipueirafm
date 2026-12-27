@@ -1,6 +1,6 @@
 {
   "background_color": "#071633",
-  "description": "Ouça a Ipueira FM 94,9 ao vivo. é você quem faz.",
+  "description": "Ouça a Na Boa Web Rádio ao vivo. Sua web rádio.",
   "display": "standalone",
   "icons": [
     {
@@ -23,10 +23,10 @@
     }
   ],
   "lang": "pt-BR",
-  "name": "Ipueira FM 94,9",
+  "name": "Na Boa Web Rádio",
   "orientation": "any",
   "scope": ".",
-  "short_name": "Ipueira FM",
+  "short_name": "Na Boa Web Rádio",
   "start_url": ".",
   "theme_color": "#071633"
 }

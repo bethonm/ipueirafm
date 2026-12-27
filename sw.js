@@ -5,11 +5,12 @@
 // ou sem internet cai para o cache. Erro (404/500) nunca é gravado.
 // Offline, só navegação recebe o index.html — imagem faltando
 // recebe erro honesto, não uma página disfarçada.
-const CACHE = "ipueira-fm-v23";
+const CACHE = "ipueira-fm-v27";
 const CACHE_PREFIX = "ipueira-fm-";
 const APP_SHELL = [
   ".",
   "index.html",
+  "player.html",
   "style.css",
   "app.js",
   "config.js",
@@ -55,7 +56,7 @@ self.addEventListener("fetch", (event) => {
   // Só arquivos do app entram no cache: título de música da mesma
   // origem (musicaAtualUrl), JSON e afins nunca são cacheados.
   const rel = url.pathname.slice(self.registration.scope ? new URL(self.registration.scope).pathname.length : 0);
-  const doApp = /^(?:index\.html|style\.css|app\.js|config\.js|manifest\.webmanifest|og\.png|(?:logo|icons|slides)\/.+\.(?:png|jpe?g|webp|gif|avif|svg|ico)|)$/i.test(rel);
+  const doApp = /^(?:index\.html|player\.html|style\.css|app\.js|config\.js|manifest\.webmanifest|og\.png|(?:logo|icons|slides)\/.+\.(?:png|jpe?g|webp|gif|avif|svg|ico)|)$/i.test(rel);
   if (!doApp) return;
 
   event.respondWith((async () => {

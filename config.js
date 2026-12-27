@@ -9,9 +9,9 @@
 // ============================================================
 
 window.RADIO_CONFIG = {
-  nome: "Ipueira FM 94,9",
-  slogan: "é você quem faz.",
-  cidade: "Ipueira-RN",
+  nome: "Na Boa Web Rádio",
+  slogan: "Sua web rádio.",
+  cidade: "Escada-PE",
   logo: "logo/logo.png",
 
   // Cores do aplicativo (formato #RRGGBB).
@@ -41,11 +41,11 @@ window.RADIO_CONFIG = {
   // Faixa abaixo da logo: hora certa, calendário, temperatura.
   mostrarRelogio: true,
   mostrarTemperatura: true,
-  latitude: -6.814,
-  longitude: -37.199,
+  latitude: -8.359,
+  longitude: -35.224,
 
   whatsapp: "",
-  site: "https://naboaweb.ismyradio.com",
+  site: "https://naboaweb.ismyradio.com/",
   instagram: "",
   facebook: "",
   youtube: "",

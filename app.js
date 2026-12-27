@@ -1227,3 +1227,40 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });
 }
+
+
+// Player da Caster.fm: desenhado com 660 px (largura em que mostra o
+// volume) e reduzido para caber na tela.
+const casterFrame = document.getElementById("casterPlayer");
+const casterWrap = document.getElementById("casterWrap");
+function fitCaster() {
+  const largura = casterWrap.clientWidth;
+  const base = Math.max(660, largura);
+  const escala = largura / base;
+  let altura = 340;
+  try {
+    const box = casterFrame.contentDocument.querySelector(".cstrEmbed");
+    const h = box && Math.ceil(box.getBoundingClientRect().height);
+    if (h > 80) altura = h;
+  } catch (_) {}
+  casterFrame.style.width = base + "px";
+  casterFrame.style.height = altura + "px";
+  casterFrame.style.transform = "scale(" + escala + ")";
+  casterWrap.style.height = Math.ceil(altura * escala) + "px";
+}
+if (casterFrame && casterWrap) {
+  setInterval(fitCaster, 1000);
+  window.addEventListener("resize", fitCaster);
+  fitCaster();
+  // Desligar sozinho: recarregar o player interrompe o som.
+  let casterTimer = null;
+  const casterSleep = document.getElementById("casterSleep");
+  casterSleep.addEventListener("change", () => {
+    clearTimeout(casterTimer);
+    const min = Number(casterSleep.value);
+    if (min) casterTimer = setTimeout(() => {
+      casterFrame.src = "player.html";
+      casterSleep.value = "0";
+    }, min * 60000);
+  });
+}

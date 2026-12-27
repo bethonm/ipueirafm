@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Ipueira FM 94,9 — Ouça ao vivo</title>
-  <meta name="description" content="Ouça a Ipueira FM 94,9 ao vivo no celular ou no computador. é você quem faz.">
+  <title>Na Boa Web Rádio — Ouça ao vivo</title>
+  <meta name="description" content="Ouça a Na Boa Web Rádio ao vivo no celular ou no computador. Sua web rádio.">
   <meta name="theme-color" content="#071633">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
@@ -13,9 +13,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Ipueira FM 94,9">
-  <meta property="og:title" content="Ipueira FM 94,9 — Ouça ao vivo">
-  <meta property="og:description" content="é você quem faz. Toque e ouça ao vivo.">
+  <meta name="apple-mobile-web-app-title" content="Na Boa Web Rádio">
+  <meta property="og:title" content="Na Boa Web Rádio — Ouça ao vivo">
+  <meta property="og:description" content="Sua web rádio. Toque e ouça ao vivo.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="og.png">
   <meta property="og:image:type" content="image/png">
@@ -29,8 +29,8 @@
 <body>
   <main class="card" aria-label="Player da rádio">
     <div class="logo-box">
-      <a class="logo-link" id="logoLink" href="https://naboaweb.ismyradio.com" target="_blank" rel="noopener noreferrer" aria-label="Abrir o site oficial da Ipueira FM 94,9">
-        <img class="logo" id="radioLogo" src="logo/logo.png" alt="Logo da Ipueira FM 94,9">
+      <a class="logo-link" id="logoLink" href="https://naboaweb.ismyradio.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir o site oficial da Na Boa Web Rádio">
+        <img class="logo" id="radioLogo" src="logo/logo.png" alt="Logo da Na Boa Web Rádio">
       </a>
     </div>
 
@@ -38,7 +38,7 @@
       <span id="infoClock"></span><span id="infoDate"></span><span id="infoTemp"></span>
     </p>
 
-    <h1 class="sr-only">Ipueira FM 94,9</h1>
+    <h1 class="sr-only">Na Boa Web Rádio</h1>
 
     <section class="slides" id="slidesBox" aria-label="Comerciais e avisos da rádio" hidden>
       <div class="slides-viewport" id="slidesViewport">
@@ -58,6 +58,18 @@
     </div>
 
 
+    <div class="caster-wrap" id="casterWrap">
+      <iframe class="caster" id="casterPlayer" src="player.html" title="Player ao vivo" allow="autoplay"></iframe>
+    </div>
+    <select class="caster-sleep" id="casterSleep" aria-label="Desligar sozinho">
+      <option value="0">Desligar: não</option>
+      <option value="15">Desligar: 15 min</option>
+      <option value="30">Desligar: 30 min</option>
+      <option value="60">Desligar: 1 hora</option>
+    </select>
+
+    <!-- controles próprios ficam ocultos: quem toca é o player da Caster.fm -->
+    <div hidden>
     <button class="play" id="playBtn" type="button" aria-label="Ouvir a rádio">
       <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
       <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
@@ -84,6 +96,9 @@
         <option value="60">Desligar: 1 hora</option>
       </select>
     </div>
+    </div>
+
+
     </div>
 
     <div class="actions">
