@@ -78,7 +78,7 @@
 window.RADIO_CONFIG = {
   nome: "Ipueira FM 94,9",
   slogan: "É você quem faz.",
-  cidade: "Tentente Ananias-RN",
+  cidade: "Tenente Ananias-RN",
   logo: "logo/logo.png",
 
   // Cores do aplicativo (mude à vontade; formato #RRGGBB).
