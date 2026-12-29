@@ -28,9 +28,10 @@ COLOCAR A LOGO, O SITE E AS REDES SOCIAIS
    também fica escondido.
 4. WHATSAPP: no config.js, campo whatsapp, só números com DDI e DDD.
    Exemplo: whatsapp: "5583999999999",
-   Isso liga o ícone do WhatsApp e o menu "Participe"
-   (oração, testemunho, áudio, pedir música, votar no
-   louvor pelo WhatsApp). Sem WhatsApp, o menu não aparece.
+   Isso liga o ícone do WhatsApp e as opções do menu
+   "Participe" (o botão aparece sempre; sem WhatsApp ele
+   avisa que ainda não foi configurado). As opções você
+   edita na aba Participe do editor (passo abaixo).
 5. ATENÇÃO: o repositório do GitHub é público. O token PÚBLICO
    do player Caster.fm e o número de WhatsApp colocados no
    config.js ficam visíveis para qualquer pessoa — o token do
@@ -79,13 +80,35 @@ barra linha inválida nomeando arquivo e linha. Pasta
 apagada é recriada vazia ao aplicar, com aviso. Horário é
 sempre o da rádio (America/Recife).
 
-ATUALIZAR DA v1.41 PARA A v1.42
+EDITAR AS OPÇÕES DO PARTICIPE (editor)
+--------------------------------------
+1. Abra o Editar_App.pyw e vá na aba "Participe".
+2. Toque numa opção da lista para editar o Rótulo (nome
+   no menu) e a Mensagem (abre pronta no WhatsApp;
+   {nome} vira o nome da rádio).
+3. "＋ NOVA OPÇÃO" adiciona (máximo 12); "Remover" tira
+   a selecionada; "Subir"/"Descer" mudam a ordem.
+4. Editar NÃO grava: confira em "Atualizar prévia" e só
+   então SÓ APLICAR (ou APLICAR e gerar zip p/ publicar).
+   Opção com rótulo/mensagem vazios barra o aplicar
+   nomeando a opção. Lista vazia pode: o botão Participe
+   continua visível avisando que não há opções.
+DESLIGAR SOZINHO: no app, menu "Desligar" ao lado do
+Participe/Programação (15/30/60 min ou agora). Ao
+vencer o som para e aparece "Ligar o player", que monta
+um player novo; religar sem internet mostra o botão de
+reserva e, voltando a internet, o app tenta de novo.
+
+ATUALIZAR DA v1.42 PARA A v1.43
 -------------------------------
 NÃO extraia o zip novo por cima sem guardar o config.js
 editado (WhatsApp/YouTube/slides se perdem): guarde uma
-cópia, extraia a v1.42, abra o editor novo e copie os
-valores guardados. Voltar atrás = restaurar o pacote
-inteiro da v1.41 (zip + config), não só o editor.
+cópia, extraia a v1.43, abra o editor novo e copie os
+valores guardados. As opções antigas do Participe são
+convertidas para a lista nova pelo editor novo (a
+descrição antiga de cada opção sai). Voltar atrás =
+restaurar o pacote inteiro da v1.42 (zip + config),
+não só o editor.
 
 CORES DO APP
 ------------
@@ -185,8 +208,9 @@ O QUE ESTA PÁGINA FAZ
 - "Compartilhar no WhatsApp" e "Copiar link".
 - Ícones clicáveis: WhatsApp, site, Instagram, Facebook, YouTube
   e TikTok (só aparecem os que tiverem link no config.js).
-- Menu "Participe" (oração/testemunho/áudio/pedir música/
-  votar no louvor) quando o WhatsApp está configurado.
+- Menu "Participe" sempre visível (opções editáveis na
+  aba Participe do editor; sem WhatsApp, aviso honesto)
+  e menu "Desligar" (15/30/60 min ou agora) ao lado.
 - Botão "Programação" com a grade da semana e faixa
   "No ar agora/A seguir" quando a grade está cadastrada
   (pasta programacao/; vazia no pacote, sem inventar).

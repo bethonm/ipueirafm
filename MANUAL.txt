@@ -175,8 +175,8 @@ player — mostra o botão de reserva (abaixo).
 
 SEM AUTOPLAY: o player oficial não toca sozinho ao abrir;
 o ouvinte toca no PLAY dele. Volume, pausa e faixa são os
-do player do Caster.fm (não há volume/mudo/desligar
-sozinho próprios nesta versão).
+do player do Caster.fm; o desligar sozinho é o menu
+"Desligar" do app (seção 5), que desmonta o player.
 
 PLAYER COMPLETO COM VOLUME (conferir no aparelho):
 no celular estreito o widget oficial, na largura da tela,
@@ -250,12 +250,41 @@ Os ícones aparecem redondos, na cor de cada rede.
 
 WHATSAPP: campo whatsapp, só números com DDI e DDD.
 Exemplo: whatsapp: "5583999999999"
-Isso liga o ícone do WhatsApp e o menu "Participe"
-(pedido de oração, testemunho, mandar áudio, pedir
-música e votar no louvor — cada opção abre o WhatsApp
-com a mensagem pronta; textos editáveis na aba
-Tela/Textos). Sem WhatsApp preenchido, o menu não
-aparece (nada quebrado: só não há para onde mandar).
+Isso liga o ícone do WhatsApp e as opções do menu
+"Participe". O botão Participe aparece SEMPRE, ao lado
+de Programação e do Desligar: sem WhatsApp preenchido,
+tocar nele avisa "WhatsApp da rádio ainda não
+configurado neste app." (sem link quebrado); preencher
+o número e aplicar/republicar liga as opções.
+As opções são editáveis na aba Participe do editor
+(ver EDITOR VISUAL): padrão pedido de oração,
+testemunho, mandar áudio, pedir música e votar no
+louvor — cada uma abre o WhatsApp com a mensagem
+pronta. Lista vazia = botão visível avisando que não
+há opções cadastradas. Rótulo até 60 e mensagem até
+300 caracteres, contando cada emoji como 1 caractere,
+igual no editor e no app; texto só com caractere
+invisível (marca solta, uso privado etc.) o editor
+barra e o app descarta. Campo participe com tipo
+errado no config.js (ex.: texto em vez de lista) o
+editor recusa e o app mostra "sem opções" — não cai
+nas opções padrão em silêncio.
+DESLIGAR SOZINHO: menu "Desligar" na mesma linha
+(não / 15 min / 30 min / 1 hora / agora), com contagem
+visível. Ao vencer, o player oficial é desmontado da
+página (o som para; o Caster não pausa por dentro) e
+aparece "Rádio desligada pelo temporizador" com o
+botão "Ligar o player", que monta um player novo
+completo para tocar PLAY de novo — religar sem
+internet ou com o Caster falhando mostra o aviso e o
+botão de reserva, nunca player morto sem aviso; se a
+internet voltar, o app tenta montar o player de novo
+sozinho (desligado pelo temporizador, não: só no
+"Ligar o player").
+Arma/troca/cancela a qualquer
+hora (o app não sabe se o widget está tocando). Em
+segundo plano o navegador pode atrasar o desligamento;
+ao voltar à aba, prazo vencido desliga na hora.
 Atenção: o número fica visível no repositório público.
 
 ------------------------------------------------------------
@@ -372,7 +401,13 @@ Na raiz do projeto fica o Editar_App.pyw (precisa do Python
 e o app no navegador em moldura de celular 360x640.
 Edite nome, slogan,
 cidade, site, player oficial Caster.fm (token público,
-tema e cor), WhatsApp, redes, cores, slides,
+tema e cor), WhatsApp, opções do Participe (aba
+Participe: ＋ NOVA OPÇÃO grande no topo, Remover,
+Subir/Descer e campos Rótulo/Mensagem da opção
+selecionada; máximo 12 opções, rótulo até 60 e
+mensagem até 300 caracteres, {nome} vira o nome da
+rádio; opção vazia barra o aplicar nomeando a opção),
+redes, cores, slides,
 logo, posição dos slides, relógio/temperatura e, na aba
 Tela/Textos, TODOS os textos visíveis da tela e mensagens:
 botão/aviso do player oficial, botões, mensagens de
@@ -478,8 +513,10 @@ CORREÇÕES DE IMAGEM E PUBLICAÇÃO
   coordenadas configuradas com o fuso America/Sao_Paulo fixo
   no código — se a cidade sair desse fuso, confira esse
   ponto antes de divulgar.
-- Textos da tela: 48 editáveis (incl. Participe e
-  Programação; fora os do player próprio, que saiu). Fora do editor, declarados:
+- Textos da tela: 47 editáveis (incl. Participe,
+  Programação e Desligar; fora os do player próprio,
+  que saiu). As opções do Participe são a lista da aba
+  Participe, não textos fixos. Fora do editor, declarados:
   rótulos de acessibilidade, aviso sem JavaScript e metas
   de compartilhamento (atualizadas ao aplicar).
 - Cor ausente no config = cor padrão; cor inválida no app
@@ -526,7 +563,7 @@ HISTÓRICO DE CORREÇÕES (v1.21 em diante)
 As seções abaixo são o histórico das versões anteriores.
 Onde citarem player próprio, stream direto ou campos
 antigos, vale o player oficial do Caster.fm da seção 4 e
-das CORREÇÕES v1.40/v1.41/v1.42 no fim — o resto (editor,
+das CORREÇÕES v1.40 a v1.43 no fim — o resto (editor,
 slides, publicação, cache) continua valendo.
 
 ------------------------------------------------------------
@@ -1040,8 +1077,9 @@ Regras (iguais no app, no editor e aqui):
   comentários com o formato): nenhuma grade foi inventada
   e a faixa fica escondida até cadastrar. Cadastrar a
   grade real é conteúdo do dono.
-- Botão "Programação" (ao lado do Participe, quando há
-  WhatsApp) abre a grade da semana; tocar na faixa
+- Botão "Programação" (ao lado do Participe e do
+  Desligar, sempre visíveis) abre a grade da semana;
+  tocar na faixa
   "No ar agora/A seguir" abre a mesma grade.
 A grade vai na publicação dentro do zip do editor; não
 precisa (nem deve) arrastar a pasta na mão.
@@ -1123,3 +1161,73 @@ CORREÇÕES v1.42 (funções da Moriá FM v2.50, 2026-12-29)
   grade cadastrada,
   instalação, atualização chegando e GUI do editor no
   Windows.
+
+------------------------------------------------------------
+CORREÇÕES v1.43 (Participe sempre visível + Desligar +
+opções do Participe editáveis, 2026-12-29)
+------------------------------------------------------------
+- Teste do dono na v1.42: "Ficou top! Mas faltou o botão
+  de DESLIGAR e PARTICIPE?" — os dois furos corrigidos:
+  Participe aparece sempre (sem WhatsApp, diálogo com
+  aviso honesto editável, sem ação morta) e Desligar
+  sozinho (15/30/60 min ou agora) entrou na mesma linha
+  dos menus, sem altura extra, com contagem visível.
+  Ao vencer, o widget oficial é desmontado (som para) e
+  "Ligar o player" remonta o widget completo com volume
+  (540px/escala) para PLAY de novo; o fallback pop-up
+  nunca ressuscita o player desmontado.
+- Opções do Participe editáveis de verdade: lista
+  "participe" no config (rotulo + mensagem) e aba
+  Participe no editor (adicionar, remover, subir/descer,
+  editar rótulo e mensagem; editar não grava, prévia e
+  autosave nas regras de sempre). Máximo 12 opções,
+  rótulo até 60 e mensagem até 300 caracteres, validação
+  igual no app e no editor (vazio/tamanho/controle-bidi
+  barra nomeando a opção). Lista vazia: botão visível
+  avisando sem opções. Os 14 textos fixos das opções
+  saíram da aba Tela/Textos (47 textos no total, app =
+  config = editor); a descrição antiga de cada opção
+  (ex.: "Queremos orar por você") não existe mais.
+- Alturas: 360x640 típica ~525px de 640 (folga ~115px);
+  tudo ligado (faixa + contagem do Desligar) ~590px
+  (folga ~50px; aviso de armado transitório ~610px);
+  mesmo com altura interna do widget de 320px, tudo
+  ligado ~610px (folga ~30px). 390x844 tudo ligado
+  ~763px de 844 (folga ~81px). Toque dos controles do
+  app >= 40px (PLAY/volume são do widget escalado).
+- Cache ipueira-fm-v44. Index com os elementos novos
+  (menus/Participe/Programação/Desligar) na lista branca
+  do editor e nos ids essenciais do service worker.
+- Correção pós-reauditoria (mesma v1.43/cache v44, antes
+  de entregar): validação de texto igual no app e no
+  editor — comprimento em caracteres de verdade (emoji
+  vale 1: rótulo com 31 emojis e mensagem com 151, que o
+  editor aceitava, não somem mais no app) e invisível
+  sozinho (marca combinante, soft hyphen, U+061C, uso
+  privado) barrado/descartado igual nos dois, valendo
+  também para textos da tela/nome/slides. "Ligar o
+  player" monta embed novo com vigia e prazo de 8s
+  rearmados: religar sem internet ou com falha do
+  Caster mostra aviso + botão de reserva em vez de
+  player morto. Participe com tipo errado não cai nas
+  opções padrão; aviso de backup/zip sem falar em link
+  de stream (não há stream direto nesta versão).
+- MIGRAÇÃO da v1.42: NÃO extraia este zip por cima sem
+  guardar o config.js editado (WhatsApp/YouTube/slides
+  preenchidos se perdem). O editor novo lê o config da
+  v1.42 e converte os textos antigos das opções do
+  Participe para a lista (rótulo/mensagem preservados;
+  a descrição antiga sai); ao aplicar grava o formato
+  novo. O editor da v1.42 RECUSA o config novo nomeando
+  o campo participe/textos que ele não conhece. Copie os
+  valores guardados para o config novo pelo editor.
+  ROLLBACK: restaurar o pacote inteiro da v1.42 (zip +
+  config), não só o editor.
+- Pendentes do dono: preencher WhatsApp (liga as opções
+  do Participe), cadastrar a grade real, trocar slides
+  de exemplo, endereço público p/ og absoluto. Prova
+  dele no aparelho: Participe sem/com WhatsApp, opções
+  editadas no editor, Desligar armando/vencendo com o
+  som parando e "Ligar o player" remontando com volume,
+  altura real em 360x640/390x844, GUI do editor no
+  Windows e atualização chegando.

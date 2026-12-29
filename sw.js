@@ -93,14 +93,13 @@
 //
 // Regras (auditoria 2026-12-27, itens 7, 8, 22 e mitigação do alto 2):
 // - config.js NÃO entra no precache: instalar o app, sozinho, não
-//   grava o config (que pode conter o link do stream com credencial)
-//   no aparelho. Ele só é gravado em runtime, depois de uma busca
-//   online com sucesso e content-type de JavaScript — sem isso o
-//   shell offline abriria sem config e sem stream. Ou seja: a
-//   mitigação reduz a persistência, não a elimina; depois da
-//   primeira carga controlada pelo SW, o config continua gravado
-//   para o offline funcionar. Eliminar de vez exige link de stream
-//   sem credencial ou abrir mão do offline.
+//   grava o config (dados configurados da rádio) no aparelho.
+//   Ele só é gravado em runtime, depois de uma busca online com
+//   sucesso e content-type de JavaScript — sem isso o shell
+//   offline abriria sem config. Ou seja: a mitigação reduz a
+//   persistência, não a elimina; depois da primeira carga
+//   controlada pelo SW, o config continua gravado para o
+//   offline funcionar.
 // - config.js é network-first com prazo LONGO (15 s SEMPRE, com
 //   ou sem cópia em cache): dentro do prazo espera a resposta
 //   nova (rede lenta de 4,5 s entrega o config novo, nunca o
@@ -156,7 +155,7 @@
 //   caminho (entradas fora deste escopo) e cache de prefixo
 //   desconhecido nunca são tocados. Cache vazio é mantido: não
 //   guarda dado nenhum.
-const CACHE = "ipueira-fm-v44";
+const CACHE = "ipueira-fm-v50";
 const CACHE_PREFIX = "ipueira-fm-";
 const PREFIXOS_CONHECIDOS = ["moria-fm-", "ipueira-fm-"];
 // Sem config.js de propósito (ver acima).
@@ -1357,9 +1356,9 @@ function configValido(texto) {
 // crypto.subtle, recusa (fail-closed): SW só roda em contexto
 // seguro, onde subtle existe.
 const HASH_APP_JS =
-  "37db89724a934693531600ad5dae295430cd207f2ba864c7fbbe7fd5727d1127";
+  "e05f2f57f5f9c47908c917428924b8919e5ab402dffa42e29561c28cbccbd72c";
 const HASH_STYLE_CSS =
-  "70339a71a58f29721a67161f5874494432778c6dcb1911b377f8d30ea8f5c1db";
+  "77c4b84cc03eb4c2bacdc6d10f972594af8011947b75421b6e1bbf4c22042307";
 async function resumoHex(buf, deadline) {
   const cripto = typeof crypto !== "undefined" ? crypto : null;
   if (cripto && cripto.subtle && cripto.subtle.digest) {
@@ -1438,12 +1437,15 @@ function indexValido(texto) {
   const doctype = t.slice(0, 256).match(/^\s*<!doctype\s+html\s*>/i);
   if (!doctype) return false;
   // Só as tags do index do player oficial: sem audio/input/
-  // select/svg do player próprio removido na v1.40; a
-  // div.cstrEmbed é montada por JS (app.js), não vem no
-  // index estático, e iframe plantado no index recusa.
+  // svg do player próprio removido na v1.40; select/option
+  // voltaram na v1.43 só p/ o Desligar sozinho (valores
+  // conferidos abaixo). A div.cstrEmbed é montada por JS
+  // (app.js), não vem no index estático, e iframe plantado
+  // no index recusa.
   const TAGS_OK = new Set(["html", "head", "meta", "title", "link",
     "noscript", "body", "main", "div", "a", "img", "p",
-    "span", "h1", "section", "button", "nav", "script"]);
+    "span", "h1", "section", "button", "nav", "script",
+    "select", "option"]);
   // style/textarea/template/iframe/form/base/object... fora:
   // o único <style> entregue vive DENTRO do noscript do head
   // (conteúdo conferido como texto, abaixo) e textarea é
@@ -1475,6 +1477,8 @@ function indexValido(texto) {
     h1: ["class", "id", "hidden", "aria-label"],
     button: ["class", "id", "hidden", "type", "aria-label",
       "aria-pressed", "disabled"],
+    select: ["class", "id", "aria-label"],
+    option: ["value"],
     script: ["src", "defer", "type"],
   };
   const META_NAME_OK = new Set(["viewport", "referrer",
@@ -1487,7 +1491,22 @@ function indexValido(texto) {
     "og:image:height", "og:url"]);
   const ESSENCIAIS_ID = ["status", "radioLogo", "logoLink",
     "installBtn", "social", "casterBox", "casterWidget",
-    "casterAviso", "casterFallback"];
+    "casterAviso", "casterFallback", "casterDesligado",
+    "casterDesligadoAviso", "casterLigarBtn", "menus",
+    "participeBtn", "programacaoBtn", "sleepTimer",
+    "sleepStatus"];
+  // hidden obrigatório nos ids entregues escondidos, igual
+  // ao editor (_INDEX_POR_ID): sem hidden, casterDesligado/
+  // aviso/fallback apareceriam junto do player ao abrir.
+  const HIDDEN_OBRIGATORIO = new Set(["infoBar", "slidesBox",
+    "casterAviso", "casterFallback", "casterDesligado",
+    "sleepStatus", "status", "whatsBtn", "installHelp"]);
+  // Desligar sozinho: UM select só, o #sleepTimer entregue,
+  // com as 5 opções uma vez cada — select extra inerte ou
+  // opção duplicada fora do entregue recusa, igual ao editor.
+  const OPCOES_DESLIGAR = ["0", "15", "30", "60", "agora"];
+  let selects = 0;
+  const opcoesVistas = new Set();
   const pilha = [];
   const contagem = new Map();
   const ids = new Set();
@@ -1745,6 +1764,21 @@ function indexValido(texto) {
       return false;
     }
     if (nome === "a" && dentroDe("a")) return false;
+    if (atributos.has("id") &&
+        HIDDEN_OBRIGATORIO.has(atributos.get("id")) &&
+        !atributos.has("hidden")) return false;
+    if (nome === "option") {
+      const valorOpcao = atributos.get("value");
+      if (pai() !== "select" ||
+          !OPCOES_DESLIGAR.includes(valorOpcao) ||
+          opcoesVistas.has(valorOpcao)) return false;
+      opcoesVistas.add(valorOpcao);
+    }
+    if (nome === "select") {
+      selects += 1;
+      if (dentroDe("select") || selects > 1 ||
+          atributos.get("id") !== "sleepTimer") return false;
+    }
     if (nome === "html") {
       if (posHtml >= 0 || pilha.length) return false;
       posHtml = minhaOrdem;
@@ -1911,7 +1945,7 @@ function indexValido(texto) {
       if (pai() === "head") {
         noscriptHead += 1;
         if (noscriptHead > 1 ||
-            !/^\s*<style>\s*\.actions\{display:none!important\}\s*<\/style>\s*$/
+            !/^\s*<style>\s*\.actions,\.menus,\.sleep-status\{display:none!important\}\s*<\/style>\s*$/
               .test(cru.conteudo)) return false;
       } else if (pai() === "main") {
         noscriptMain += 1;
@@ -1939,6 +1973,9 @@ function indexValido(texto) {
   if (scripts.length !== 2 || scripts[0].src !== "config.js" ||
       scripts[1].src !== "app.js") return false;
   if (scripts[0].defer !== scripts[1].defer) return false;
+  if (selects !== 1 || opcoesVistas.size !== OPCOES_DESLIGAR.length) {
+    return false;
+  }
   return ESSENCIAIS_ID.every((id) => ids.has(id));
 }
 

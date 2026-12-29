@@ -31,8 +31,16 @@
 //       e vale a cor padrão. Veja exemplos no MANUAL.txt.
 // TEXTOS/TAMANHOS: aba Tela/Textos do editor (blocos abaixo).
 // WHATSAPP: só números, com DDI e DDD. Ex.: "5583999999999"
-//       Preenchido, liga o menu Participe (pedido de oração,
-//       testemunho, áudio, pedir música, votar no louvor).
+//       O botão Participe aparece sempre; preenchido, ele
+//       abre as ações (pedido de oração, testemunho, áudio,
+//       pedir música, votar no louvor). Vazio, o Participe
+//       avisa que o WhatsApp ainda não foi configurado.
+//       As opções do Participe são a lista "participe"
+//       abaixo (aba Participe do editor: adicionar,
+//       remover, reordenar e editar cada opção).
+// DESLIGAR: menu ao lado do Participe/Programação (15/30/60
+//       min ou agora). Ao vencer, o player oficial é
+//       desmontado (o som para) e aparece "Ligar o player".
 // PROGRAMAÇÃO: pasta programacao/ (um .txt por dia, formato
 //       nos comentários de cada arquivo). Grade vazia = faixa
 //       "No ar agora" escondida e aviso honesto no botão
@@ -89,8 +97,18 @@ window.RADIO_CONFIG = {
   // comercial visto antes de tocar) ou "abaixo" (logo -> player -> slides).
   posicaoSlides: "acima",
 
+  // Participe: opções do botão Participe (máximo 12, aba
+  // Participe do editor). rotulo é o nome no menu (até 60
+  // caracteres); mensagem abre pronta no WhatsApp (até 300;
+  // {nome} vira o nome da rádio). Lista vazia participe: []
+  // = botão visível avisando que não há opções.
+  participe: [
+    { rotulo: "Mandar um áudio", mensagem: "Olá, {nome}! Vou mandar um áudio para a rádio." },
+    { rotulo: "Pedir música", mensagem: "Olá, {nome}! Quero pedir uma música:" }
+  ],
+
   // Textos da tela (edite na aba Tela/Textos do editor).
-  // {nome}, {slogan}, {link} e {imagem}
+  // {nome}, {slogan}, {link}, {imagem}, {minutos} e {tempo}
   // são trocados sozinhos. No app, texto vazio usa o padrão;
   // o editor recusa aplicar texto vazio (apague a linha
   // para voltar ao padrão). Tipo errado o editor recusa.
@@ -108,20 +126,11 @@ window.RADIO_CONFIG = {
     participeTitulo: "Participe",
     participeFechar: "Fechar",
     participeAviso: "Cada opção abre o WhatsApp com a mensagem pronta.",
-    partOracao: "Pedido de oração",
-    partOracaoSub: "Queremos orar por você",
-    partOracaoMsg: "Olá, {nome}! Quero fazer um pedido de oração:",
-    partTestemunho: "Meu testemunho",
-    partTestemunhoSub: "Conte o que Deus fez",
-    partTestemunhoMsg: "Olá, {nome}! Quero contar meu testemunho:",
-    partAudio: "Mandar um áudio",
-    partAudioSub: "Grave no WhatsApp",
-    partAudioMsg: "Olá, {nome}! Vou mandar um áudio para a rádio.",
-    partMusica: "Pedir música",
-    partMusicaSub: "Escolha seu louvor",
-    partVoto: "Votar no louvor",
-    partVotoSub: "O destaque da semana",
-    partVotoMsg: "Olá, {nome}! Meu voto para o louvor da semana é:",
+    participeSemWhatsApp: "WhatsApp da rádio ainda não configurado neste app.",
+    participeSemOpcoes: "Nenhuma opção do Participe cadastrada neste app.",
+    statusDesligado: "Rádio desligada pelo temporizador.",
+    statusVaiDesligar: "A rádio vai desligar sozinha em {minutos} minutos.",
+    botaoLigarPlayer: "Ligar o player",
     statusInstalado: "Aplicativo instalado. Bom som!",
     botaoInstalar: "📲 Instalar o app",
     botaoInstalado: "✅ Aplicativo instalado",
@@ -130,6 +139,14 @@ window.RADIO_CONFIG = {
     botaoPedirMusica: "Pedir música no WhatsApp",
     pausarSlides: "Pausar slides",
     retomarSlides: "Retomar slides",
+    desligarRotulo: "Desligar sozinho",
+    desligarNao: "Desligar: não",
+    desligar15: "Desligar: 15 min",
+    desligar30: "Desligar: 30 min",
+    desligar60: "Desligar: 1 hora",
+    desligarAgora: "Desligar agora",
+    desligarContagem: "Desliga em {tempo}",
+    desligarCancelado: "Desligar sozinho cancelado.",
     instalarArquivo: "Para instalar, primeiro publique a página no GitHub Pages e abra o endereço https:// no celular. Abrindo o arquivo solto, o navegador não instala.",
     instalarIos: "No iPhone/iPad: toque em Compartilhar no navegador e depois em “Adicionar à Tela de Início”.",
     instalarAndroid: "No Android: abra o menu ⋮ do Chrome e toque em “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, feche e abra o link de novo depois de alguns segundos.",
@@ -159,6 +176,30 @@ window.RADIO_CONFIG = {
   // Slides de comerciais/anunciantes e avisos.
   slides: [
     {
+      imagem: "",
+      alt: "Anúncie Aqui!",
+      titulo: "É você quem faz.",
+      texto: "Fale com agente pelo: (81) 9 9866-6814",
+      link: "",
+      segundos: 6
+    },
+    {
+      imagem: "slides/zap.png",
+      alt: "Clique Abaixo!",
+      titulo: "",
+      texto: "",
+      link: "https://wa.me/5581998666814",
+      segundos: 6
+    },
+    {
+      imagem: "slides/cidade.png",
+      alt: "",
+      titulo: "Tenente Ananias - RN",
+      texto: "",
+      link: "https://www.google.com/search?sxsrf=AKL5yDhSRA-Et7qwOWYZVd06p9s3A5A7UQ:1798543512681&q=Cidade+de+Tenente+Ananias+-+RN",
+      segundos: 6
+    },
+    {
       imagem: "slides/exemplo-anuncie.png",
       alt: "",
       titulo: "",
@@ -167,18 +208,18 @@ window.RADIO_CONFIG = {
       segundos: 6
     },
     {
+      imagem: "slides/ligar.png",
+      alt: "",
+      titulo: "Clique Abaixo!",
+      texto: "",
+      link: "tel:+5581998666814",
+      segundos: 6
+    },
+    {
       imagem: "slides/exemplo-programacao.png",
       alt: "",
       titulo: "",
       texto: "",
-      link: "",
-      segundos: 6
-    },
-    {
-      imagem: "",
-      alt: "",
-      titulo: "É você quem faz.",
-      texto: "Slide só de texto: edite no config.js ou apague este bloco.",
       link: "",
       segundos: 6
     }

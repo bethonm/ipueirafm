@@ -738,6 +738,7 @@ body[data-legenda="grande"] .slide-text-only span { font-size:11px; line-height:
 /* Foco sempre no destaque efetivo, nunca branco fixo. */
 .slide-nav:focus-visible, .slides-pause:focus-visible,
 .slides-dots button:focus-visible, .participe-abrir:focus-visible,
+.sleep-select:focus-visible, .caster-ligar:focus-visible,
 .no-ar-faixa:focus-visible, .grade-dias button:focus-visible,
 .participe-item:focus-visible {
   outline: 3px solid var(--gold);
@@ -765,7 +766,31 @@ body[data-legenda="grande"] .slide-text-only span { font-size:11px; line-height:
 
 /* Programação da semana. */
 .menus { display: flex; gap: 6px; flex: 0 0 auto; }
-.menus .participe-abrir { flex: 1; }
+.menus .participe-abrir { flex: 1 1 0; min-width: 0; width: auto;
+  padding: 6px 4px; font-size: 14px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* v1.43: Desligar sozinho na MESMA linha dos menus (sem
+   altura extra): Participe + Programação + select. */
+#participeBtn { flex: 0.85 1 0; }
+#programacaoBtn { flex: 1.05 1 0; }
+.sleep-select { flex: 1.3 1 0; min-width: 0; min-height: 44px;
+  padding: 6px 2px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg1); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sleep-status { margin: 4px 0 0; font-size: var(--fs-status);
+  line-height: 1.25; color: var(--muted); }
+.sleep-status[hidden] { display: none !important; }
+/* Player desmontado pelo temporizador: aviso + religar no
+   lugar do widget (mais baixo que ele, sem empurrar). */
+.caster-desligado { padding: 10px 8px 4px; }
+.caster-desligado[hidden] { display: none !important; }
+.caster-desligado-aviso { margin: 0 0 8px; font-weight: 700;
+  font-size: var(--fs-status); line-height: 1.35; color: var(--text); }
+.caster-ligar { display: grid; place-items: center; width: 100%;
+  min-height: 44px; background: linear-gradient(145deg, var(--gold), var(--gold2));
+  color: var(--gold-ink); border-color: transparent; }
+.participe p.participe-sem-whats { font-size: 15px; line-height: 1.4;
+  color: var(--text); margin: 4px 0 12px; }
 .grade[open] { display: flex; flex-direction: column; height: 92dvh; overflow: hidden; }
 .grade-dias { display: flex; gap: 4px; margin-bottom: 8px; }
 .grade-dias button { flex: 1; min-width: 0; min-height: 40px; padding: 0; border-radius: 10px;
@@ -897,15 +922,18 @@ body[data-legenda="grande"] .slide-text-only span {
    logo, hora e caixa do slide (tetos declarados no MANUAL),
    toque continua >= 40px e a caixa do slide continua fixa
    (player imóvel entre slides). Soma típica entregue (sem
-   faixa: grade vazia; sem Participe: WhatsApp vazio; redes
-   com site; slide foto sem legenda) contando o player
-   COMPLETO escalado (largura útil ~334px, escala
+   faixa: grade vazia; Participe sempre visível e
+   Desligar na mesma linha dos menus, sem altura extra;
+   redes com site; slide foto sem legenda) contando o
+   player COMPLETO escalado (largura útil ~334px, escala
    334/540 ~0,62; breakpoint do volume medido: só
    >=521px internos, constante 540 com margem; altura
    interna medida ~287px -> visual ~178px):
    ~525px de 640 (folga ~115px); tudo ligado (faixa +
-   Participe) ~568px (folga ~72px). Mesmo com altura
-   interna de 320px, tudo ligado ~588px.
+   contagem do Desligar visível ~22px) ~590px (folga
+   ~50px); com o aviso transitório de armado (~20px por
+   5s) ~610px. Mesmo com altura interna de 320px, tudo
+   ligado ~610px (folga ~30px; ~630px no aviso).
    Envelope declarado no MANUAL, sem fingir folga. */
 @media (max-height: 720px) and (orientation: portrait) {
   body { padding-top: calc(2px + env(safe-area-inset-top));
@@ -927,6 +955,7 @@ body[data-legenda="grande"] .slide-text-only span {
   .status { margin-top: 2px; }
   .menus { margin-top: 2px; }
   .menus .participe-abrir { min-height: 40px; }
+  .sleep-select { min-height: 40px; }
   .actions { margin-top: 2px; }
   .actions .btn { min-height: 40px; }
   #whatsBtn { min-height: 40px; }

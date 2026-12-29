@@ -1,7 +1,18 @@
 "use strict";
-// v1.42: funções da Moriá FM v2.50 (Participe, Programação/
-// grade, slide tel:/alt/legenda em cima/caixa fixa) sobre a
-// v1.41, mantendo o player oficial Caster.fm.
+// v1.43 (correção pós-reauditoria, mesmo cache v44):
+// validação de texto igual à do editor (code points e
+// visível de verdade — emoji no teto não some, invisível
+// sozinho não passa) e religar o player monta embed novo
+// com vigia/prazo rearmados (religar offline/falha mostra
+// a reserva, nunca player morto sem aviso).
+// v1.43: Participe SEMPRE visível (sem WhatsApp, diálogo
+// com aviso honesto, sem ação morta) e Desligar sozinho
+// (15/30/60 min ou agora) ao lado dos menus: ao vencer, o
+// widget oficial é DESMONTADO (remover o iframe para o
+// som; o Caster é cross-origin e não pausa por dentro) e
+// "Ligar o player" remonta o widget completo p/ PLAY de
+// novo. Sobre a v1.42 (funções da Moriá FM v2.50),
+// mantendo o player oficial Caster.fm com volume.
 // v1.40: player oficial embutido do Caster.fm substitui o
 // player próprio (plano free só permite ouvir pelo player
 // deles). Sem stream direto, sem autoplay: PLAY é toque no
@@ -493,17 +504,48 @@ function validSlideLink(value) {
   if (v.startsWith("tel:")) return telefoneBrValido(v);
   return validHttpsUrl(v);
 }
+// Definição ÚNICA de texto visível, igual à do editor
+// (Editar_App.pyw validar: tem_bidi_controle/tem_texto_visivel):
+// - proibido em qualquer posição: controle C0/C1
+//   (U+0000-001F, U+007F-009F), marcas bidi U+200E/U+200F/
+//   U+FEFF, embedding/override U+202A-202E e isolate
+//   U+2066-2069;
+// - visível de verdade: pelo menos um caractere de categoria
+//   Unicode L/N/S/P (letra/número/símbolo/pontuação), fora os
+//   preenchimentos invisíveis U+115F/U+1160/U+2800/U+3164/
+//   U+FFA0/U+FFFC. Marca combinante solta (U+0301), soft
+//   hyphen (U+00AD), U+061C e uso privado (U+E000) sozinhos
+//   NÃO são texto: editor barra e o app descarta igual.
+// Comprimento conta CODE POINTS ([...s].length), como o len()
+// do editor: emoji fora do BMP vale 1, não 2 unidades UTF-16.
+const TEXTO_PROIBIDO =
+  /[\u0000-\u001f\u007f-\u009f\u200e\u200f\ufeff\u202a-\u202e\u2066-\u2069]/;
+const TEXTO_VISIVEL_CHAR = /[\p{L}\p{N}\p{S}\p{P}]/u;
+const TEXTO_PREENCHIMENTO = new Set(
+  ["\u115f", "\u1160", "\u2800", "\u3164", "\uffa0", "\ufffc"]);
+function temTextoVisivel(valor) {
+  for (const c of valor) {
+    if (!TEXTO_PREENCHIMENTO.has(c) && TEXTO_VISIVEL_CHAR.test(c)) {
+      return true;
+    }
+  }
+  return false;
+}
 // Teto por campo: nome/slogan 120, título de slide 120, texto de
 // slide 240 de verdade, URL do stream 2048 (link longo não corta).
 function cfgText(value, max) {
   const teto = (typeof max === "number" && max > 0) ? max : 120;
   if (typeof value !== "string") return "";
-  // Controle e bidi (U+202A-E, U+2066-9) plantados somem: nome ou
-  // slide não pode inverter/esconder texto na tela do ouvinte.
-  const limpo = value.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+  // Controle e bidi plantados somem: nome ou slide não pode
+  // inverter/esconder texto na tela do ouvinte.
+  const limpo = value.replace(
+    /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .trim();
   // Corte por code points: emoji no limite não vira surrogate partido.
-  return Array.from(limpo).slice(0, teto).join("");
+  const cortado = Array.from(limpo).slice(0, teto).join("");
+  // Só invisível (ZWSP, marca solta, uso privado...) vale vazio:
+  // quem chama cai no padrão/reserva em vez de mostrar branco.
+  return temTextoVisivel(cortado) ? cortado : "";
 }
 
 // ---------- Cores: só pelo editor/config ----------
@@ -1011,8 +1053,8 @@ function contraste(a, b) {
 // ---------- Textos e tamanhos da tela (editor/config) ----------
 // Texto plantado/inválido (não-texto, vazio, gigante, controle)
 // volta ao padrão; tudo entra por textContent, nunca como HTML.
-// {nome}, {slogan}, {link} e {imagem}
-// são trocados na hora de mostrar.
+// {nome}, {slogan}, {link}, {imagem}, {minutos} e
+// {tempo} são trocados na hora de mostrar.
 const TEXTOS_PADRAO = {
   playerOficialBotao: "Ouvir no player oficial",
   playerOficialAviso: "O player oficial precisa de internet e não carregou aqui. Toque no botão abaixo para ouvir no player oficial da rádio.",
@@ -1027,20 +1069,11 @@ const TEXTOS_PADRAO = {
   participeTitulo: "Participe",
   participeFechar: "Fechar",
   participeAviso: "Cada opção abre o WhatsApp com a mensagem pronta.",
-  partOracao: "Pedido de oração",
-  partOracaoSub: "Queremos orar por você",
-  partOracaoMsg: "Olá, {nome}! Quero fazer um pedido de oração:",
-  partTestemunho: "Meu testemunho",
-  partTestemunhoSub: "Conte o que Deus fez",
-  partTestemunhoMsg: "Olá, {nome}! Quero contar meu testemunho:",
-  partAudio: "Mandar um áudio",
-  partAudioSub: "Grave no WhatsApp",
-  partAudioMsg: "Olá, {nome}! Vou mandar um áudio para a rádio.",
-  partMusica: "Pedir música",
-  partMusicaSub: "Escolha seu louvor",
-  partVoto: "Votar no louvor",
-  partVotoSub: "O destaque da semana",
-  partVotoMsg: "Olá, {nome}! Meu voto para o louvor da semana é:",
+  participeSemWhatsApp: "WhatsApp da rádio ainda não configurado neste app.",
+  participeSemOpcoes: "Nenhuma opção do Participe cadastrada neste app.",
+  statusDesligado: "Rádio desligada pelo temporizador.",
+  statusVaiDesligar: "A rádio vai desligar sozinha em {minutos} minutos.",
+  botaoLigarPlayer: "Ligar o player",
   statusInstalado: "Aplicativo instalado. Bom som!",
   botaoInstalar: "📲 Instalar o app",
   botaoInstalado: "✅ Aplicativo instalado",
@@ -1049,6 +1082,14 @@ const TEXTOS_PADRAO = {
   botaoPedirMusica: "Pedir música no WhatsApp",
   pausarSlides: "Pausar slides",
   retomarSlides: "Retomar slides",
+  desligarRotulo: "Desligar sozinho",
+  desligarNao: "Desligar: não",
+  desligar15: "Desligar: 15 min",
+  desligar30: "Desligar: 30 min",
+  desligar60: "Desligar: 1 hora",
+  desligarAgora: "Desligar agora",
+  desligarContagem: "Desliga em {tempo}",
+  desligarCancelado: "Desligar sozinho cancelado.",
   instalarArquivo: "Para instalar, primeiro publique a página no GitHub Pages e abra o endereço https:// no celular. Abrindo o arquivo solto, o navegador não instala.",
   instalarIos: "No iPhone/iPad: toque em Compartilhar no navegador e depois em “Adicionar à Tela de Início”.",
   instalarAndroid: "No Android: abra o menu ⋮ do Chrome e toque em “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, feche e abra o link de novo depois de alguns segundos.",
@@ -1066,12 +1107,19 @@ const TEXTOS_PADRAO = {
 const TEXTOS_MAX = 300;
 function textoTela(chave, vars) {
   const bruto = cfg.textos && cfg.textos[chave];
+  // Mesma validação do editor (code points, proibidos e
+  // visível de verdade): texto que o editor aceita o app
+  // mostra; plantado inválido volta ao padrão.
   let valor = (typeof bruto === "string" && bruto.trim() &&
-    bruto.length <= TEXTOS_MAX && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(bruto))
+    [...bruto].length <= TEXTOS_MAX &&
+    !TEXTO_PROIBIDO.test(bruto) && temTextoVisivel(bruto))
     ? bruto.trim() : TEXTOS_PADRAO[chave];
+  return substituirVars(valor, vars);
+}
+function substituirVars(valor, vars) {
   const dados = Object.assign({
     nome: cfgText(cfg.nome) || "a rádio",
-    slogan: cfgText(cfg.slogan).slice(0, 120)
+    slogan: cfgText(cfg.slogan, 120)
   }, vars || {});
   Object.keys(dados).forEach((k) => {
     valor = valor.split("{" + k + "}").join(String(dados[k]));
@@ -1113,7 +1161,11 @@ const whatsBtn = $("whatsBtn");
     installBtn: "botaoInstalar",
     shareBtn: "botaoCompartilhar", copyBtn: "botaoCopiar",
     whatsBtn: "botaoPedirMusica", slidesPause: "pausarSlides",
-    casterFallback: "playerOficialBotao"
+    casterFallback: "playerOficialBotao",
+    participeBtn: "participeBotao",
+    programacaoBtn: "botaoProgramacao",
+    casterLigarBtn: "botaoLigarPlayer",
+    casterDesligadoAviso: "statusDesligado"
   };
   Object.keys(porId).forEach((id) => {
     const el = $(id);
@@ -1134,7 +1186,7 @@ function setText(id, value) {
   if (el && value) el.textContent = value;
 }
 
-if (cfgText(cfg.nome)) document.title = cfgText(cfg.nome).slice(0, 60) + " — Ouça ao vivo";
+if (cfgText(cfg.nome)) document.title = cfgText(cfg.nome, 60) + " — Ouça ao vivo";
 (function setupLogo() {
   const logo = $("radioLogo");
   const link = $("logoLink");
@@ -1225,30 +1277,116 @@ function setStatus(text, isError) {
   statusEl.textContent = text;
   statusEl.classList.toggle("error", Boolean(isError));
 }
-(function setupCaster() {
-  const box = $("casterWidget");
+// Estado do widget p/ o Desligar sozinho desmontar e o
+// "Ligar o player" remontar sem duplicar widget/script.
+// O Caster é cross-origin: não dá p/ pausar por dentro;
+// remover o embed/iframe da página encerra o áudio.
+let casterDiv = null;
+let casterScript = null;
+let casterWidgetOk = false;
+let casterDesmontado = false;
+let casterVigia = null;
+let casterPrazoFallback = null;
+let casterObservandoIframe = null;
+let casterObsResize = null;
+let casterObsMutacao = null;
+function pararVigiaCaster() {
+  if (casterVigia) { clearInterval(casterVigia); casterVigia = null; }
+  if (casterPrazoFallback) {
+    clearTimeout(casterPrazoFallback); casterPrazoFallback = null;
+  }
+}
+function mostrarFallbackCaster() {
+  // Fallback/vigia NUNCA ressuscita widget desmontado pelo
+  // temporizador: só o botão "Ligar o player" remonta.
+  if (casterWidgetOk || casterDesmontado) return;
   const aviso = $("casterAviso");
   const fallback = $("casterFallback");
-  fallback.href = casterFallbackUrl();
-  let widgetOk = false;
-  function mostrarFallback() {
-    if (widgetOk) return;
-    aviso.textContent = textoTela("playerOficialAviso");
-    aviso.hidden = false;
-    fallback.hidden = false;
+  aviso.textContent = textoTela("playerOficialAviso");
+  aviso.hidden = false;
+  fallback.hidden = false;
+}
+function conferirWidgetCaster() {
+  if (casterDesmontado || !casterDiv) return false;
+  if (casterDiv.querySelector("iframe")) {
+    casterWidgetOk = true;
+    ajustarEscalaCaster();
+    $("casterAviso").hidden = true;
+    $("casterFallback").hidden = true;
+    return true;
   }
-  function conferirWidget() {
-    if (box.querySelector("iframe")) {
-      widgetOk = true;
-      ajustarEscalaCaster();
-      aviso.hidden = true;
-      fallback.hidden = true;
-      return true;
+  return false;
+}
+function ajustarEscalaCaster() {
+  const box = $("casterWidget");
+  if (!box || !casterDiv || casterDesmontado) return;
+  const div = casterDiv;
+  const util = box.clientWidth;
+  if (!util) return;
+  const iframe = div.querySelector("iframe");
+  if (iframe && iframe !== casterObservandoIframe) {
+    casterObservandoIframe = iframe;
+    // Religar monta iframe novo: observador do antigo sai,
+    // sem acumular um par a cada ciclo desligar/religar.
+    if (casterObsResize) casterObsResize.disconnect();
+    if (casterObsMutacao) casterObsMutacao.disconnect();
+    casterObsResize = null;
+    casterObsMutacao = null;
+    if (typeof ResizeObserver === "function") {
+      casterObsResize = new ResizeObserver(ajustarEscalaCaster);
+      casterObsResize.observe(iframe);
     }
-    return false;
+    if (typeof MutationObserver === "function") {
+      casterObsMutacao = new MutationObserver(ajustarEscalaCaster);
+      casterObsMutacao.observe(iframe,
+        { attributes: true, attributeFilter: ["style", "height"] });
+    }
   }
+  if (util >= CASTER_LARGURA_COMPLETA) {
+    div.style.width = "";
+    div.style.transform = "";
+    box.style.height = "";
+    box.style.overflow = "";
+    return;
+  }
+  const escala = util / CASTER_LARGURA_COMPLETA;
+  div.style.width = CASTER_LARGURA_COMPLETA + "px";
+  div.style.transformOrigin = "0 0";
+  div.style.transform = "scale(" + escala + ")";
+  const altura = div.offsetHeight;
+  if (altura > 0) {
+    box.style.height = Math.ceil(altura * escala) + "px";
+    // Só apara o excesso de layout (a caixa não escalada);
+    // o conteúdo visual cabe exato em largura e altura.
+    box.style.overflow = "clip";
+  }
+}
+function montarCaster() {
+  const box = $("casterWidget");
+  const fallback = $("casterFallback");
+  casterDesmontado = false;
+  casterWidgetOk = false;
+  pararVigiaCaster();
+  $("casterDesligado").hidden = true;
+  fallback.href = casterFallbackUrl();
+  // Religar monta SEMPRE embed novo (div + script trocados,
+  // um só de cada no DOM), igual à primeira montagem:
+  // recolocar o div já renderizado recarregava o iframe sem
+  // vigia/prazo — religar offline ou com o Caster falhando
+  // deixava player morto sem aviso nem reserva. Com embed
+  // novo, "ok" só vem de iframe criado DEPOIS de remontar
+  // (conferirWidgetCaster), a vigia/prazo de 8s rearmam a
+  // cada montagem e offline mostra o fallback na hora.
+  if (casterDiv && casterDiv.parentNode) casterDiv.remove();
+  casterDiv = null;
+  casterObservandoIframe = null;
   const conf = casterConfigValida();
-  if (!conf) { mostrarFallback(); return; }
+  if (!conf) {
+    if (casterScript && casterScript.parentNode) casterScript.remove();
+    casterScript = null;
+    mostrarFallbackCaster();
+    return;
+  }
   const div = document.createElement("div");
   div.className = "cstrEmbed";
   div.setAttribute("data-type", "newStreamPlayer");
@@ -1266,52 +1404,20 @@ function setStatus(text, isError) {
       div.appendChild(a);
       div.appendChild(document.createTextNode(" "));
     });
+  casterDiv = div;
   box.appendChild(div);
-  // Escala p/ o layout completo (com volume) caber na tela:
-  // ver CASTER_LARGURA_COMPLETA acima. Sem corte: a caixa
-  // ganha exatamente a altura visual do conjunto escalado.
-  let observandoIframe = null;
-  function ajustarEscalaCaster() {
-    const util = box.clientWidth;
-    if (!util) return;
-    const iframe = box.querySelector("iframe");
-    if (iframe && iframe !== observandoIframe) {
-      observandoIframe = iframe;
-      if (typeof ResizeObserver === "function") {
-        new ResizeObserver(ajustarEscalaCaster).observe(iframe);
-      }
-      if (typeof MutationObserver === "function") {
-        new MutationObserver(ajustarEscalaCaster).observe(iframe,
-          { attributes: true, attributeFilter: ["style", "height"] });
-      }
-    }
-    if (util >= CASTER_LARGURA_COMPLETA) {
-      div.style.width = "";
-      div.style.transform = "";
-      box.style.height = "";
-      box.style.overflow = "";
-      return;
-    }
-    const escala = util / CASTER_LARGURA_COMPLETA;
-    div.style.width = CASTER_LARGURA_COMPLETA + "px";
-    div.style.transformOrigin = "0 0";
-    div.style.transform = "scale(" + escala + ")";
-    const altura = div.offsetHeight;
-    if (altura > 0) {
-      box.style.height = Math.ceil(altura * escala) + "px";
-      // Só apara o excesso de layout (a caixa não escalada);
-      // o conteúdo visual cabe exato em largura e altura.
-      box.style.overflow = "clip";
-    }
-  }
   ajustarEscalaCaster();
-  window.addEventListener("resize", ajustarEscalaCaster);
-  window.addEventListener("orientationchange", ajustarEscalaCaster);
-  if (navigator.onLine === false) mostrarFallback();
+  if (navigator.onLine === false) mostrarFallbackCaster();
+  if (casterScript && casterScript.parentNode) casterScript.remove();
   const script = document.createElement("script");
   script.src = "https://cdn.cloud.caster.fm/widgets/embed.js";
   script.async = true;
-  script.addEventListener("error", mostrarFallback);
+  // Erro de script de montagem antiga (já trocado) não mostra
+  // fallback por cima da montagem nova.
+  script.addEventListener("error", () => {
+    if (casterScript === script) mostrarFallbackCaster();
+  });
+  casterScript = script;
   document.body.appendChild(script);
   // embed.js injeta o iframe e ajusta a altura via postMessage.
   // Se em 8s nenhum iframe apareceu (rede/adblock/CSP), o
@@ -1319,11 +1425,144 @@ function setStatus(text, isError) {
   // tela morta. Se o iframe chegar depois, o fallback some.
   // A vigia NÃO desliga de vez: iframe que chega depois dos
   // 8s (rede lenta) esconde aviso+fallback em vez de duplicar
-  // player e botão na tela.
-  const vigia = setInterval(() => { if (conferirWidget()) clearInterval(vigia); }, 500);
-  setTimeout(() => { if (!conferirWidget()) mostrarFallback(); }, 8000);
-  window.addEventListener("offline", () => { if (!conferirWidget()) mostrarFallback(); });
-  window.addEventListener("online", () => { conferirWidget(); });
+  // player e botão na tela. Desmontar para a vigia; religar
+  // rearma vigia e prazo do zero (pararVigiaCaster acima).
+  casterVigia = setInterval(() => {
+    if (conferirWidgetCaster()) pararVigiaCaster();
+  }, 500);
+  casterPrazoFallback = setTimeout(() => {
+    if (!conferirWidgetCaster()) mostrarFallbackCaster();
+  }, 8000);
+}
+function desmontarCaster() {
+  casterDesmontado = true;
+  casterWidgetOk = false;
+  pararVigiaCaster();
+  if (casterObsResize) casterObsResize.disconnect();
+  if (casterObsMutacao) casterObsMutacao.disconnect();
+  casterObsResize = null;
+  casterObsMutacao = null;
+  casterObservandoIframe = null;
+  const box = $("casterWidget");
+  if (casterDiv && casterDiv.parentNode) casterDiv.remove();
+  box.style.height = "";
+  box.style.overflow = "";
+  $("casterAviso").hidden = true;
+  $("casterFallback").hidden = true;
+  $("casterDesligadoAviso").textContent = textoTela("statusDesligado");
+  $("casterDesligado").hidden = false;
+}
+(function setupCaster() {
+  $("casterFallback").href = casterFallbackUrl();
+  window.addEventListener("resize", ajustarEscalaCaster);
+  window.addEventListener("orientationchange", ajustarEscalaCaster);
+  window.addEventListener("offline", () => {
+    if (!conferirWidgetCaster()) mostrarFallbackCaster();
+  });
+  window.addEventListener("online", () => {
+    // Voltou a internet sem widget vivo (abriu/religou
+    // offline ou o script falhou): tenta montar de novo,
+    // sem recarregar a página. Desmontado pelo temporizador
+    // NUNCA ressuscita sozinho: só o "Ligar o player".
+    if (casterDesmontado || conferirWidgetCaster()) return;
+    montarCaster();
+  });
+  montarCaster();
+})();
+
+// ---------- Desligar sozinho (temporizador) ----------
+// Na Moriá só arma tocando (player próprio); aqui o estado
+// do widget Caster é desconhecido (cross-origin), então
+// arma/troca/cancela a qualquer hora e, ao vencer,
+// desmonta o widget — tocando ou não, o som para. Trocar
+// rearme limpo (um timer só); religar manual limpa tudo.
+(function setupDesligar() {
+  const select = $("sleepTimer");
+  const contagem = $("sleepStatus");
+  if (!select || !contagem) return;
+  const opcoes = { "0": "desligarNao", "15": "desligar15",
+                   "30": "desligar30", "60": "desligar60",
+                   "agora": "desligarAgora" };
+  Array.from(select.options).forEach((op) => {
+    if (opcoes[op.value]) op.textContent = textoTela(opcoes[op.value]);
+  });
+  select.setAttribute("aria-label", textoTela("desligarRotulo"));
+  let prazo = null;
+  let contagemTimer = null;
+  let avisoTimer = null;
+  let vencimento = 0;
+  function limparTimers() {
+    if (prazo) { clearTimeout(prazo); prazo = null; }
+    if (contagemTimer) { clearInterval(contagemTimer); contagemTimer = null; }
+    if (avisoTimer) { clearTimeout(avisoTimer); avisoTimer = null; }
+    vencimento = 0;
+  }
+  function mostrarContagem() {
+    const resta = Math.max(0, vencimento - Date.now());
+    const seg = Math.ceil(resta / 1000);
+    const mm = String(Math.floor(seg / 60)).padStart(2, "0");
+    const ss = String(seg % 60).padStart(2, "0");
+    contagem.textContent = textoTela("desligarContagem",
+      { tempo: mm + ":" + ss });
+    contagem.hidden = false;
+  }
+  function vencer() {
+    limparTimers();
+    select.value = "0";
+    contagem.hidden = true;
+    contagem.textContent = "";
+    setStatus("");
+    desmontarCaster();
+  }
+  function cancelar(avisar) {
+    const estavaArmado = Boolean(prazo);
+    limparTimers();
+    contagem.hidden = true;
+    contagem.textContent = "";
+    if (avisar && estavaArmado) {
+      setStatus(textoTela("desligarCancelado"));
+    }
+  }
+  select.addEventListener("change", () => {
+    const valor = select.value;
+    if (valor === "agora") { vencer(); return; }
+    const minutos = Number(valor);
+    if (![15, 30, 60].includes(minutos)) {
+      select.value = "0";
+      cancelar(true);
+      return;
+    }
+    limparTimers();
+    vencimento = Date.now() + minutos * 60 * 1000;
+    prazo = setTimeout(vencer, minutos * 60 * 1000);
+    contagemTimer = setInterval(mostrarContagem, 1000);
+    mostrarContagem();
+    const aviso = textoTela("statusVaiDesligar", { minutos });
+    setStatus(aviso);
+    // Aviso transitório: a contagem fica; o status libera
+    // a altura depois de 5s (se ninguém trocou o texto).
+    // Rearmar limpa o timer do aviso anterior (limparTimers):
+    // rearmar os MESMOS minutos não apaga o aviso novo cedo
+    // pelo prazo do aviso velho, de texto idêntico.
+    avisoTimer = setTimeout(() => {
+      avisoTimer = null;
+      if (statusEl.textContent === aviso) setStatus("");
+    }, 5000);
+  });
+  // Aba em segundo plano: o navegador pode atrasar timers;
+  // ao voltar, prazo vencido desliga na hora (sem esperar
+  // o timer atrasado) e a contagem se acerta pelo relógio.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !prazo) return;
+    if (Date.now() >= vencimento) vencer();
+    else mostrarContagem();
+  });
+  $("casterLigarBtn").addEventListener("click", () => {
+    cancelar(false);
+    select.value = "0";
+    setStatus("");
+    montarCaster();
+  });
 })();
 
 // Busca de texto com teto e prazo (temperatura).
@@ -1581,12 +1820,96 @@ if (whatsNumber) {
 }
 
 // ---------- Menu "Participe" (WhatsApp) ----------
+// Botão SEMPRE visível na linha de menus (v1.43: na v1.42
+// ele sumia com o WhatsApp vazio e o dono cobrou). As
+// opções são a lista "participe" do config (aba Participe
+// do editor: adicionar/remover/reordenar/editar), cada
+// uma {rotulo, mensagem}; config antigo sem a lista usa
+// as 5 padrão. Com WhatsApp válido cada opção abre o
+// WhatsApp com a mensagem pronta (só texto codificado no
+// link wa.me do número validado — item plantado não
+// injeta HTML nem URL). Sem WhatsApp: aviso honesto.
+// Lista vazia/toda inválida: aviso sem opções. Nunca
+// botão morto nem link quebrado.
+const PARTICIPE_MAX = 12;
+const PARTICIPE_ROTULO_MAX = 60;
+const PARTICIPE_MENSAGEM_MAX = 300;
+const PARTICIPE_PADRAO = [
+  { rotulo: "Pedido de oração",
+    mensagem: "Olá, {nome}! Quero fazer um pedido de oração:" },
+  { rotulo: "Meu testemunho",
+    mensagem: "Olá, {nome}! Quero contar meu testemunho:" },
+  { rotulo: "Mandar um áudio",
+    mensagem: "Olá, {nome}! Vou mandar um áudio para a rádio." },
+  { rotulo: "Pedir música",
+    mensagem: "Olá, {nome}! Quero pedir uma música:" },
+  { rotulo: "Votar no louvor",
+    mensagem: "Olá, {nome}! Meu voto para o louvor da semana é:" }
+];
+function participeTextoOk(valor, teto) {
+  // Igual ao editor: texto não vazio até o teto em CODE
+  // POINTS (emoji vale 1), sem proibido e com algo visível
+  // de verdade (definição única em temTextoVisivel).
+  return typeof valor === "string" && valor.trim() &&
+    [...valor.trim()].length <= teto &&
+    !TEXTO_PROIBIDO.test(valor) && temTextoVisivel(valor);
+}
+function participeOpcoes() {
+  const bruto = cfg.participe;
+  // Presente com tipo errado (texto/objeto/número/null) NÃO
+  // cai nas opções padrão: o editor recusa esse config, e no
+  // app plantado ele vale lista vazia (aviso sem opções).
+  // Só AUSENTE (config antigo) converte/padrão, abaixo.
+  if (bruto !== undefined && !Array.isArray(bruto)) return [];
+  let lista = Array.isArray(bruto) ? bruto : null;
+  if (!lista) {
+    // Config antigo (v1.42) sem a lista: converte os textos
+    // antigos das opções, preservando o que foi editado.
+    const t = (cfg.textos && typeof cfg.textos === "object")
+      ? cfg.textos : {};
+    const legado = [["partOracao", "partOracaoMsg"],
+      ["partTestemunho", "partTestemunhoMsg"],
+      ["partAudio", "partAudioMsg"],
+      ["partMusica", "pedirMusicaTexto"],
+      ["partVoto", "partVotoMsg"]];
+    lista = legado.some(([r, m]) => r in t || m in t)
+      ? legado.map(([r, m], i) => ({
+          rotulo: typeof t[r] === "string" ? t[r]
+            : PARTICIPE_PADRAO[i].rotulo,
+          mensagem: typeof t[m] === "string" ? t[m]
+            : PARTICIPE_PADRAO[i].mensagem }))
+      : PARTICIPE_PADRAO;
+  }
+  return lista.slice(0, PARTICIPE_MAX)
+    .filter((item) => item && typeof item === "object" &&
+      !Array.isArray(item) &&
+      participeTextoOk(item.rotulo, PARTICIPE_ROTULO_MAX) &&
+      participeTextoOk(item.mensagem, PARTICIPE_MENSAGEM_MAX))
+    .map((item) => ({
+      rotulo: substituirVars(item.rotulo.trim()),
+      mensagem: substituirVars(item.mensagem.trim())
+    }));
+}
 (function menuParticipe() {
-  const numero = String(cfg.whatsapp || "").replace(/\D/g, "");
-  const acoes = document.querySelector(".actions");
-  if (!whatsBtn || whatsBtn.hidden || !acoes || !numero) return;
+  const abrir = $("participeBtn");
+  if (!abrir) return;
+  const numero = whatsNumber;
+  const opcoes = participeOpcoes();
   const dlg = document.createElement("dialog");
-  if (typeof dlg.showModal !== "function") return; // navegador antigo: fica o botão de música
+  if (typeof dlg.showModal !== "function") {
+    // Navegador antigo sem <dialog>: com WhatsApp e opções
+    // fica o botão de música (whatsBtn); senão o toque avisa.
+    if (!numero) {
+      abrir.addEventListener("click", () =>
+        setStatus(textoTela("participeSemWhatsApp")));
+    } else if (!opcoes.length) {
+      abrir.addEventListener("click", () =>
+        setStatus(textoTela("participeSemOpcoes")));
+    } else {
+      abrir.addEventListener("click", () => whatsBtn.click());
+    }
+    return;
+  }
   const criar = (tag, classe, texto) => {
     const el = document.createElement(tag);
     el.className = classe;
@@ -1596,30 +1919,33 @@ if (whatsNumber) {
   dlg.className = "participe";
   dlg.setAttribute("aria-label", textoTela("participeTitulo"));
   dlg.appendChild(criar("h2", "", textoTela("participeTitulo")));
-  [["Oracao"], ["Testemunho"], ["Audio"], ["Musica", "pedirMusicaTexto"], ["Voto"]]
-    .forEach(([nome, chaveMsg]) => {
+  if (!numero) {
+    dlg.appendChild(criar("p", "participe-sem-whats",
+      textoTela("participeSemWhatsApp")));
+  } else if (!opcoes.length) {
+    dlg.appendChild(criar("p", "participe-sem-whats",
+      textoTela("participeSemOpcoes")));
+  } else {
+    opcoes.forEach((opcao) => {
       const a = criar("a", "participe-item");
       a.href = "https://wa.me/" + numero + "?text=" +
-        encodeURIComponent(textoTela(chaveMsg || "part" + nome + "Msg"));
+        encodeURIComponent(opcao.mensagem);
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      a.appendChild(criar("strong", "", textoTela("part" + nome)));
-      a.appendChild(criar("span", "", textoTela("part" + nome + "Sub")));
+      a.appendChild(criar("strong", "", opcao.rotulo));
       a.addEventListener("click", () => dlg.close());
       dlg.appendChild(a);
     });
-  dlg.appendChild(criar("p", "", textoTela("participeAviso")));
+    dlg.appendChild(criar("p", "", textoTela("participeAviso")));
+    whatsBtn.hidden = true;
+  }
   const fechar = criar("button", "btn", textoTela("participeFechar"));
   fechar.type = "button";
   fechar.addEventListener("click", () => dlg.close());
   dlg.appendChild(fechar);
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
-  const abrir = criar("button", "btn participe-abrir", textoTela("participeBotao"));
-  abrir.type = "button";
   abrir.addEventListener("click", () => dlg.showModal());
-  acoes.parentNode.insertBefore(abrir, acoes);
   document.body.appendChild(dlg);
-  whatsBtn.hidden = true;
 })();
 
 const ICONS = {
@@ -2030,9 +2356,26 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
 
   // ---------- Grade completa (botão "Programação") ----------
   (function menuProgramacao() {
-    const acoes = document.querySelector(".actions");
+    const abrir = $("programacaoBtn");
     const dlg = document.createElement("dialog");
-    if (!acoes || typeof dlg.showModal !== "function") return;
+    if (!abrir) return;
+    if (typeof dlg.showModal !== "function") {
+      // Sem <dialog>: o botão continua vivo e resume a
+      // grade de hoje no status (nunca botão morto).
+      abrir.addEventListener("click", async () => {
+        const programas = await carregarGrade(agoraNaRadio().dia);
+        if (!programas || !programas.length) {
+          setStatus(textoTela(programas
+            ? "programacaoSemGrade" : "programacaoErro"));
+          return;
+        }
+        setStatus(programas.slice()
+          .sort((x, y) => x.inicio - y.inicio)
+          .map((pr) => pr.horario + " " + pr.nome)
+          .join(" • ").slice(0, 300));
+      });
+      return;
+    }
     const criar = (tag, classe, texto) => {
       const el = document.createElement(tag);
       el.className = classe;
@@ -2087,16 +2430,9 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     fechar.addEventListener("click", () => dlg.close());
     dlg.appendChild(fechar);
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
-    const abrir = criar("button", "btn participe-abrir", titulo);
-    abrir.type = "button";
     const abrirGrade = () => { dlg.showModal(); mostrar(agoraNaRadio().dia); };
     abrir.addEventListener("click", abrirGrade);
     faixa.addEventListener("click", abrirGrade);
-    const linha = criar("div", "menus");
-    const participe = document.querySelector(".participe-abrir");
-    acoes.parentNode.insertBefore(linha, acoes);
-    if (participe) linha.appendChild(participe);
-    linha.appendChild(abrir);
     document.body.appendChild(dlg);
   })();
 
