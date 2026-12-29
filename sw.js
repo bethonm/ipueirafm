@@ -155,7 +155,7 @@
 //   caminho (entradas fora deste escopo) e cache de prefixo
 //   desconhecido nunca são tocados. Cache vazio é mantido: não
 //   guarda dado nenhum.
-const CACHE = "ipueira-fm-v50";
+const CACHE = "ipueira-fm-v51";
 const CACHE_PREFIX = "ipueira-fm-";
 const PREFIXOS_CONHECIDOS = ["moria-fm-", "ipueira-fm-"];
 // Sem config.js de propósito (ver acima).

@@ -185,8 +185,8 @@ window.RADIO_CONFIG = {
     },
     {
       imagem: "slides/zap.png",
-      alt: "Clique Abaixo!",
-      titulo: "",
+      alt: "",
+      titulo: "Clique Abaixo!",
       texto: "",
       link: "https://wa.me/5581998666814",
       segundos: 6
