@@ -23,9 +23,17 @@
 //       link: https:// do anunciante, tel:+55DDDnumero
 //            brasileiro válido (celular 9 dígitos começando
 //            em 9; fixo 8 começando em 2-5) ou "".
+//            Slide tel: com texto vazio NÃO ganha legenda
+//            automática: só entra o texto slideLigue (aba
+//            Tela/Textos) se você preencher, ex.:
+//            "Ligue: {numero}" ({numero} = número
+//            formatado). Vazio = sem legenda. Texto do
+//            slide preenchido sempre vence.
 //       segundos: tempo de cada slide na tela (3 a 30).
 //       Para tirar um slide, apague o bloco dele. Lista vazia
-//       slides: [] esconde a área inteira.
+//       slides: [] esconde a área inteira. Máximo de 30 no
+//       editor; no app só os 1.000 primeiros da lista são
+//       examinados (resto ignorado com aviso no console).
 // CORES: só pelo editor/config, bloco "cores" abaixo.
 //       Formato #RRGGBB (ex.: "#f2c14e"). Cor inválida é ignorada
 //       e vale a cor padrão. Veja exemplos no MANUAL.txt.
@@ -45,6 +53,21 @@
 //       nos comentários de cada arquivo). Grade vazia = faixa
 //       "No ar agora" escondida e aviso honesto no botão
 //       Programação; nada é inventado.
+// CLIMA/TEMPERATURA: quem manda é o campo cidade (ex.:
+//       "Tenente Ananias - RN" mostra o clima de Tenente
+//       Ananias-RN): o app acha as coordenadas pelo NOME
+//       da cidade (Open-Meteo) e a UF desempata cidades
+//       homônimas (sem UF, homônimas sem população
+//       conhecida/empatadas são ambíguas e não rotulam).
+//       latitude/longitude são só RESERVA opcional,
+//       usadas se a cidade não for achada ou se a
+//       consulta de temperatura dela falhar; 0,0 = sem
+//       reserva (sem cidade achada/sem internet =
+//       temperatura some, sem inventar).
+//       Temperatura da reserva NUNCA leva o nome da
+//       cidade (pode ser reserva velha, de outra
+//       cidade): aparece só a temperatura, sem nome.
+//       Cidade vazia: sem busca e sem nome na faixa.
 // ATENÇÃO: trocar o nome aqui muda título/compartilhar/status, mas o nome
 //       do aplicativo instalado fica no manifest.webmanifest
 //       (o editor acerta os dois ao aplicar; divergente, ele barra).
@@ -55,7 +78,7 @@
 window.RADIO_CONFIG = {
   nome: "Ipueira FM 94,9",
   slogan: "É você quem faz.",
-  cidade: "Ipueira-RN",
+  cidade: "Tentente Ananias-RN",
   logo: "logo/logo.png",
 
   // Cores do aplicativo (mude à vontade; formato #RRGGBB).
@@ -75,7 +98,9 @@ window.RADIO_CONFIG = {
     color: "6C2BDD"
   },
 
-  // Faixa abaixo da logo: hora certa, calendário e temperatura.
+  // Faixa abaixo da logo: hora certa, calendário e
+  // temperatura da Cidade acima (pelo nome; ver CLIMA no
+  // cabeçalho). latitude/longitude = reserva opcional.
   mostrarRelogio: true,
   mostrarTemperatura: true,
   latitude: -6.814,
@@ -109,9 +134,11 @@ window.RADIO_CONFIG = {
 
   // Textos da tela (edite na aba Tela/Textos do editor).
   // {nome}, {slogan}, {link}, {imagem}, {minutos} e {tempo}
-  // são trocados sozinhos. No app, texto vazio usa o padrão;
-  // o editor recusa aplicar texto vazio (apague a linha
-  // para voltar ao padrão). Tipo errado o editor recusa.
+  // são trocados sozinhos; {numero} só vale no slideLigue.
+  // No app, texto vazio usa o padrão; o editor recusa
+  // aplicar texto vazio (apague a linha para voltar ao
+  // padrão) — EXCEÇÃO: slideLigue vazio é o padrão (sem
+  // legenda no slide tel:). Tipo errado o editor recusa.
   textos: {
     playerOficialBotao: "Ouvir no player oficial",
     playerOficialAviso: "O player oficial precisa de internet e não carregou aqui. Toque no botão abaixo para ouvir no player oficial da rádio.",
@@ -159,7 +186,8 @@ window.RADIO_CONFIG = {
     pedirMusicaTexto: "Olá, {nome}! Quero pedir uma música:",
     slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
     slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
-    slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js."
+    slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
+    slideLigue: ""
   },
 
   // Tamanhos da tela em px (logoAltura em % da altura da tela).
@@ -176,11 +204,35 @@ window.RADIO_CONFIG = {
   // Slides de comerciais/anunciantes e avisos.
   slides: [
     {
-      imagem: "",
-      alt: "Anúncie Aqui!",
-      titulo: "É você quem faz.",
-      texto: "Fale com agente pelo: (81) 9 9866-6814",
+      imagem: "slides/exemplo-anuncie.png",
+      alt: "",
+      titulo: "",
+      texto: "",
       link: "",
+      segundos: 6
+    },
+    {
+      imagem: "slides/exemplo-programacao.png",
+      alt: "",
+      titulo: "",
+      texto: "",
+      link: "",
+      segundos: 6
+    },
+    {
+      imagem: "",
+      alt: "",
+      titulo: "É você quem faz.",
+      texto: "Slide só de texto: edite no config.js ou apague este bloco.",
+      link: "",
+      segundos: 6
+    },
+    {
+      imagem: "slides/cidade.png",
+      alt: "",
+      titulo: "Tenente Ananias-RN",
+      texto: "",
+      link: "https://www.google.com/search?sxsrf=AKL5yDhSRA-Et7qwOWYZVd06p9s3A5A7UQ:1798543512681&q=Cidade+de+Tenente+Ananias+-+RN",
       segundos: 6
     },
     {
@@ -192,22 +244,6 @@ window.RADIO_CONFIG = {
       segundos: 6
     },
     {
-      imagem: "slides/cidade.png",
-      alt: "",
-      titulo: "Tenente Ananias - RN",
-      texto: "",
-      link: "https://www.google.com/search?sxsrf=AKL5yDhSRA-Et7qwOWYZVd06p9s3A5A7UQ:1798543512681&q=Cidade+de+Tenente+Ananias+-+RN",
-      segundos: 6
-    },
-    {
-      imagem: "slides/exemplo-anuncie.png",
-      alt: "",
-      titulo: "",
-      texto: "",
-      link: "",
-      segundos: 6
-    },
-    {
       imagem: "slides/ligar.png",
       alt: "",
       titulo: "Clique Abaixo!",
@@ -216,11 +252,11 @@ window.RADIO_CONFIG = {
       segundos: 6
     },
     {
-      imagem: "slides/exemplo-programacao.png",
+      imagem: "slides/cidade 2.png",
       alt: "",
-      titulo: "",
+      titulo: "Tenente Ananias-RN",
       texto: "",
-      link: "",
+      link: "https://www.google.com/search?sxsrf=AKL5yDhSRA-Et7qwOWYZVd06p9s3A5A7UQ:1798543512681&q=Cidade+de+Tenente+Ananias+-+RN",
       segundos: 6
     }
   ]

@@ -101,14 +101,40 @@ setas, pontinhos, arrastar no celular e botão "Pausar slides".
      Pode deixar "" se a foto já tiver tudo escrito.
    - link: https:// abre em nova aba; tel:+55DDDnumero
      brasileiro válido (celular 9 dígitos começando em 9;
-     fixo 8 começando em 2-5) faz ligação e o número
-     aparece em texto na legenda quando o texto está vazio.
+     fixo 8 começando em 2-5) faz ligação. A legenda é SÓ
+     o titulo/texto que você escreveu: slide tel: com
+     texto vazio NÃO ganha legenda automática "Ligue:
+     (DD) número" (correção v1.44).
+     QUER o número na legenda? Editor, aba Tela/Textos,
+     campo "Slide tel: legenda se Texto vazio": escreva
+     por exemplo  Ligue: {numero}  — {numero} vira o
+     número formatado de cada slide tel: com Texto vazio
+     (também valem {nome} e {slogan}; variável errada o
+     editor barra nomeando e o app descarta). NÃO quer?
+     Deixe esse campo VAZIO (é o padrão entregue): apagar
+     o conteúdo dele e aplicar desliga a legenda em todos
+     os slides tel:. Texto preenchido no próprio slide
+     sempre vence e slide https/sem link nunca ganha esse
+     texto. Para um slide só, escreva o número direto no
+     Texto dele. O número continua no rótulo de
+     acessibilidade (leitor de tela anuncia a ligação),
+     mesmo sem legenda visível.
      Telefone inválido o editor barra ao aplicar e o app
      ignora (slide sem clique). Vazio = slide sem clique.
    - segundos: tempo de cada slide na tela (de 3 a 30).
 3. Para adicionar um slide, copie um bloco inteiro e troque
    os dados. Para tirar, apague o bloco. slides: [] esconde
-   a área inteira. Máximo de 30 slides.
+   a área inteira. Máximo de 30 slides (o editor barra
+   acima disso com um erro único nomeando o teto e o
+   total, sem examinar item a item). No app, teto duro de
+   exame: só os 1.000 primeiros slides da lista são
+   examinados (válidos, vazios ou inválidos) e entram no
+   máximo 30 válidos; lista maior que isso tem o resto
+   ignorado com aviso no console do navegador, mesmo que
+   haja slide válido depois do teto — é o que impede
+   lista plantada gigante de congelar a abertura. Dentro
+   do teto, slide válido depois de vazios/inválidos entra
+   normalmente, na ordem.
 4. Os slides de exemplo que vêm no pacote são só exemplos:
    troque pelos comerciais de verdade antes de divulgar.
 5. Se o nome da foto estiver errado, o slide avisa na tela
@@ -231,11 +257,52 @@ HORA CERTA, CALENDÁRIO E TEMPERATURA: faixa abaixo da logo
 com a hora certa GRANDE em cima e, embaixo, data e
 temperatura lado a lado. Relógio ao vivo, dia da semana/data e temperatura da
 cidade (via Open-Meteo gratuito, sem chave, atualizando a
-cada 15 min). Na Ipueira a temperatura vem LIGADA para
-Ipueira-RN (latitude/longitude já preenchidas). Ligue/desligue com
-mostrarRelogio/mostrarTemperatura no config.js; latitude e
-longitude são editáveis. Se a busca do clima falhar, some
-só a temperatura — hora e data continuam, sem inventar.
+cada 15 min). QUEM MANDA NO CLIMA É O NOME DA CIDADE
+preenchida (campo Cidade do editor/config.js): escrever
+"Tenente Ananias - RN" mostra o clima de Tenente
+Ananias-RN, porque o app acha as coordenadas pelo nome
+da cidade e só então consulta a temperatura nelas. A UF
+no fim ("Nome - UF", "Nome/UF", "Nome, UF" ou "Nome-UF")
+desempata cidades homônimas de estados diferentes; sem
+UF, vale a cidade brasileira de maior população com
+aquele nome — mas homônimas sem população conhecida (ou
+empatadas na maior) são AMBÍGUAS e não entram: o app
+não chuta uma delas com o nome da cidade, cai na
+reserva sem nome ou a temperatura some. Escrever a UF
+resolve. UF que não existe (ex.: "Ipueira - XX") o
+editor avisa ao aplicar: o app trata "XX" como parte
+do nome, procura a cidade inteira assim e provavelmente
+não acha. Só entra cidade brasileira achada com o
+mesmo nome: nome não achado (ou achado só em outro
+estado/país) NÃO vira clima de outra cidade com este
+rótulo. Na Ipueira a temperatura vem LIGADA para
+Ipueira-RN. Ligue/desligue com
+mostrarRelogio/mostrarTemperatura no config.js.
+latitude/longitude são só RESERVA opcional: entram se
+a cidade não for achada (nome sem resultado, homônimas
+ambíguas ou sem internet na busca do nome) OU se a
+consulta de temperatura nas coordenadas achadas
+falhar; 0,0 = sem reserva.
+Temperatura vinda da RESERVA nunca leva o nome da
+cidade — aparece só "NN°C": a reserva pode ter ficado
+de outra cidade ao trocar a Cidade, e rotular seria
+clima errado com nome novo (o editor avisa ao aplicar
+troca de Cidade mantendo a reserva). O nome na faixa
+só aparece quando a temperatura veio das coordenadas
+da cidade achada pelo nome (se essa consulta falhar e
+a reserva responder, aparece só o número, sem nome).
+Cidade vazia: sem busca e sem nome. Se a busca do
+clima falhar e não houver reserva, some só a
+temperatura — hora e data continuam, sem inventar.
+Sem internet, a temperatura some (o resto da página
+abre pelo cache). As coordenadas achadas pelo nome
+ficam guardadas no aparelho por 24 h (trocar a cidade
+busca de novo). Residual declarado: quem tem acesso
+ao aparelho/navegador pode forjar esse registro
+guardado com coordenadas de outro lugar, e a
+temperatura de lá aparece com o nome da cidade por
+até 24 h — no aparelho do ouvinte não há como assinar
+o registro; apagar os dados do site limpa.
 
 ------------------------------------------------------------
 5. REDES SOCIAIS, SITE E WHATSAPP
@@ -292,7 +359,10 @@ Atenção: o número fica visível no repositório público.
 ------------------------------------------------------------
 No config.js: nome alimenta título da aba e compartilhar;
 slogan entra no compartilhar;
-cidade (hoje "Ipueira-RN") aparece na faixa de temperatura. A tela não repete
+cidade (hoje "Ipueira-RN") aparece na faixa de temperatura E MANDA
+no clima dela (ver HORA CERTA, CALENDÁRIO E TEMPERATURA:
+preencher a cidade = clima dela, ex.: "Tenente Ananias -
+RN"; latitude/longitude são só reserva opcional). A tela não repete
 nome/slogan porque já estão na logo. O nome do aplicativo
 INSTALADO e as cores de abertura ficam no
 manifest.webmanifest — "edite só o config" vale para o uso
@@ -313,7 +383,11 @@ normal, não para esses dois.
    style.css, app.js, config.js, manifest.webmanifest, sw.js,
    og.png, icons/icon-192.png, icons/icon-512.png,
    icons/maskable-512.png, icons/apple-touch-icon.png,
-   icons/favicon-64.png, logo/logo.png e a foto de cada
+   icons/favicon-64.png, programacao/domingo.txt,
+   programacao/segunda.txt, programacao/terca.txt,
+   programacao/quarta.txt, programacao/quinta.txt,
+   programacao/sexta.txt, programacao/sabado.txt,
+   logo/logo.png e a foto de cada
    slide citada no config.js (slides/<nome-da-foto>),
    mantendo os nomes e as pastas de destino. NÃO arraste as
    pastas icons, logo e slides inteiras: dentro delas ficam
@@ -356,7 +430,8 @@ o aplicativo para ver a mudança.
 - "Compartilhar no WhatsApp" e "Copiar link" divulgam a página.
 - Clicar na logo abre o site oficial; ícones das redes
   abrem os perfis da rádio.
-- Faixa com hora certa, data e temperatura de Ipueira-RN.
+- Faixa com hora certa, data e temperatura da Cidade
+  preenchida (hoje Ipueira-RN), pelo nome dela.
 - Slides passam sozinhos; clicar abre o anunciante.
 
 ------------------------------------------------------------
@@ -510,12 +585,35 @@ CORREÇÕES DE IMAGEM E PUBLICAÇÃO
   entra offline ou após o timeout de 15s, ver Cache acima).
 - Hora certa/data = hora do APARELHO do ouvinte (sem fuso
   fixo no relógio). A temperatura é consultada nas
-  coordenadas configuradas com o fuso America/Sao_Paulo fixo
-  no código — se a cidade sair desse fuso, confira esse
-  ponto antes de divulgar.
-- Textos da tela: 47 editáveis (incl. Participe,
-  Programação e Desligar; fora os do player próprio,
-  que saiu). As opções do Participe são a lista da aba
+  coordenadas achadas pelo NOME da Cidade (ou, se ela
+  não for achada ou essa consulta falhar, na latitude/
+  longitude de reserva, sem nome na faixa) com
+  o fuso America/Sao_Paulo fixo no código — se a cidade
+  sair desse fuso, confira esse ponto antes de divulgar.
+  A busca do nome pede 20 resultados ao Open-Meteo e só
+  aceita resultado brasileiro (country_code BR, com ou
+  sem UF) de mesmo nome e, com UF, do estado dela:
+  homônima fora disso — e homônimas ambíguas sem
+  população conhecida/empatadas — caem na reserva (sem
+  nome na faixa) ou somem, nunca mostram outra cidade
+  com este rótulo. UF inexistente ("Ipueira - XX") o
+  editor avisa ao aplicar. Residual: o registro das
+  coordenadas guardado no aparelho por 24 h pode ser
+  forjado por quem tem acesso ao aparelho/navegador,
+  rotulando temperatura de outro lugar por até 24 h;
+  apagar os dados do site limpa.
+- Segurança da página (CSP no index.html): a página só
+  busca dados (connect-src) da própria origem e dos dois
+  endereços do clima (geocoding-api.open-meteo.com e
+  api.open-meteo.com); script externo só o do player
+  Caster.fm (cdn.cloud.caster.fm), quadro só o widget
+  dele (widgets.cloud.caster.fm) e imagem https (foto
+  de slide/logo). O service worker não guarda resposta
+  dessas APIs do clima.
+- Textos da tela: 48 editáveis (incl. Participe,
+  Programação, Desligar e o slideLigue do slide tel:,
+  único que pode ficar vazio; fora os do player
+  próprio, que saiu). As opções do Participe são a lista da aba
   Participe, não textos fixos. Fora do editor, declarados:
   rótulos de acessibilidade, aviso sem JavaScript e metas
   de compartilhamento (atualizadas ao aplicar).
@@ -563,7 +661,7 @@ HISTÓRICO DE CORREÇÕES (v1.21 em diante)
 As seções abaixo são o histórico das versões anteriores.
 Onde citarem player próprio, stream direto ou campos
 antigos, vale o player oficial do Caster.fm da seção 4 e
-das CORREÇÕES v1.40 a v1.43 no fim — o resto (editor,
+das CORREÇÕES v1.40 a v1.44 no fim — o resto (editor,
 slides, publicação, cache) continua valendo.
 
 ------------------------------------------------------------
@@ -1231,3 +1329,121 @@ opções do Participe editáveis, 2026-12-29)
   som parando e "Ligar o player" remontando com volume,
   altura real em 360x640/390x844, GUI do editor no
   Windows e atualização chegando.
+
+------------------------------------------------------------
+CORREÇÕES v1.44 (slide tel: sem legenda automática +
+clima pelo nome da Cidade, 2026-12-29)
+------------------------------------------------------------
+- Defeito visto pelo dono em captura: slide com link
+  tel:+5581998666814 e Texto vazio mostrava a legenda
+  automática "Ligue: (81) 99866-6814", que ele não
+  escreveu. Corrigido: a legenda é só título/texto do
+  dono. Texto novo slideLigue (aba Tela/Textos do
+  editor, 48 textos no total, app = config = editor)
+  nasce VAZIO; preenchido (ex.: "Ligue: {numero}"),
+  entra na legenda só de slide tel: com Texto vazio,
+  com {numero} formatado BR ({nome}/{slogan} também
+  valem; variável errada ou chave solta: editor barra
+  nomeando, app descarta — nunca aparece literal).
+  Texto próprio do slide vence; slide https/sem link
+  não ganha nada; slide só de texto tel: idem. Apagar
+  o campo (deixar vazio) e aplicar desliga; é o único
+  texto que o editor aceita vazio. O aria-label do
+  slide tel: mantém o número p/ leitor de tela,
+  declarado. Teto 120 caracteres, igual nos dois.
+- Correção pós-reauditoria (mesma v1.44/cache): TETO
+  DURO DE EXAME de slides. A reauditoria provou que
+  200 mil slides inválidos DISTINTOS ainda congelavam
+  a abertura (porta inválida na imagem, título
+  invisível, punycode e credencial na imagem: de ~1,2 s
+  a ~4,9 s conforme a variante e o ambiente), porque
+  nenhum virava válido p/ bater no teto de 30 e a
+  memoização só ajuda repetido — a afirmação anterior
+  desta seção estava errada e foi corrigida. Agora o
+  app examina no máximo os 1.000 primeiros slides
+  BRUTOS (válidos, vazios ou inválidos) e ignora o
+  resto com aviso no console nomeando teto e total,
+  mesmo com válido depois do teto; entram no máximo
+  30 válidos. Dentro do teto, válido depois de vazios/
+  inválidos continua entrando, na ordem (válido na
+  posição 1.000 entra; na 1.001, não). Medido de novo
+  com 200 mil plantados por variante, mediana de 3,
+  app inteiro no ambiente de teste (aparelho varia):
+  porta inválida ~53 ms (antes ~4,1 s no mesmo
+  ambiente), título invisível ~10 ms (antes ~1,8 s),
+  punycode ~15 ms (antes ~1,8 s), credencial ~9 ms
+  (antes ~1,2 s), https inválido sem conteúdo ~2 ms,
+  imagem inválida distinta ~5 ms, vazios com válido
+  após 200 mil ~2 ms (válido ignorado, com aviso).
+  No editor, validar lista acima de 30 slides gera um
+  erro ÚNICO nomeando teto e total, sem examinar item
+  a item: 200 mil plantados validam em ~2 ms com
+  1 erro (reauditoria mediu antes ~12,6 s e ~400 mil
+  erros). Aviso de corte dos 30 válidos no console só
+  quando um válido é cortado de fato dentro do teto
+  (30 válidos + inválidos depois = sem esse aviso).
+  O slideLigue é validado uma vez só; modelo só
+  "{slogan}" com slogan vazio conta como slide vazio
+  no app e o editor barra igual. E {numero} escrito
+  dentro do nome/slogan da rádio não vira número:
+  variável só vale escrita no próprio texto, valor
+  inserido não é revarrido.
+- Clima pelo nome da Cidade (pedido do dono: "deve pegar
+  o clima tempo do nome CIDADE, onde foi preenchido"):
+  antes a temperatura usava sempre latitude/longitude
+  fixas do config (Ipueira) e a cidade era só o rótulo —
+  trocar a cidade para "Tenente Ananias - RN" mostrava o
+  clima de Ipueira com o nome de Tenente Ananias. Agora
+  o nome é geocodificado no Open-Meteo (UF desempata
+  homônimas, sem UF a brasileira de maior população —
+  homônimas sem população conhecida/empatadas são
+  ambíguas e NÃO rotulam: reserva sem nome ou some;
+  coordenadas guardadas por 24 h no aparelho, com o
+  residual de forja local declarado acima) e a
+  temperatura é consultada nas coordenadas achadas.
+  latitude/longitude viram reserva opcional (0,0 = sem
+  reserva): entram se a cidade não for achada, se as
+  homônimas forem ambíguas, sem internet na busca OU
+  se a consulta de temperatura nas coordenadas
+  achadas falhar; sem reserva nesses casos =
+  temperatura some, nunca outra cidade rotulada, e
+  temperatura da reserva nunca leva o nome da cidade
+  (só "NN°C" — reserva velha de outra cidade não vira
+  clima da nova; editor avisa ao trocar a Cidade
+  mantendo a reserva e avisa UF inexistente tipo
+  "Ipueira - XX"). Busca do nome pede 20 resultados e
+  exige resultado brasileiro (BR) mesmo com UF.
+  Cidade vazia = sem busca/rótulo. Editor: campo
+  "Cidade (manda no clima)", formato validado igual
+  ao app e latitude/longitude "(reserva)".
+- CSP apertada junto: connect-src só própria origem +
+  geocoding-api.open-meteo.com + api.open-meteo.com
+  (antes qualquer https); script/quadro só Caster.fm,
+  como declarado nos limites acima. Index, service
+  worker e editor conferem a mesma CSP.
+- Sem regressão declarada: validação/link tel:,
+  Participe editável e Desligar, Programação, regras
+  do editor (editar não grava, prévia/autosave
+  desligados por padrão, SÓ APLICAR, rodapé visível),
+  service worker e alturas 360x640 como na v1.43
+  (caixa de slide fixa: legenda que some não muda a
+  altura nem faz o player pular).
+- Cache ipueira-fm-v45.
+- MIGRAÇÃO da v1.43: NÃO extraia este zip por cima sem
+  guardar o config.js editado (WhatsApp/YouTube/slides
+  preenchidos se perdem). O editor novo lê o config da
+  v1.43 (sem slideLigue = vazio, sem legenda) e ao
+  aplicar grava slideLigue: "" no formato novo; aplicar
+  de novo sem mudar nada = 0 alterações. O editor da
+  v1.43 RECUSA o config novo nomeando textos.slideLigue
+  que ele não conhece. Copie os valores guardados para
+  o config novo pelo editor. ROLLBACK: restaurar o
+  pacote inteiro da v1.43 (zip + config), não só o
+  editor.
+- Pendentes do dono: os mesmos da v1.43 (WhatsApp,
+  grade real, slides de exemplo, endereço público) e
+  conferir no aparelho o slide tel: sem legenda (e,
+  se preencher o slideLigue, com a legenda dele) e a
+  temperatura da Cidade preenchida (trocar a Cidade no
+  editor, aplicar/republicar e conferir que o clima
+  muda junto; sem internet, a temperatura some).

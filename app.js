@@ -1,4 +1,49 @@
 "use strict";
+// v1.44: slide tel: com Texto vazio NÃO ganha mais a
+// legenda automática "Ligue: (DD) NNNNN-NNNN" que o dono
+// não escreveu (captura dele). A legenda é só título/texto
+// dele; o texto novo slideLigue (aba Tela/Textos, padrão
+// VAZIO) só entra, se ele preencher (ex.: "Ligue:
+// {numero}"), em slide tel: com Texto vazio — {numero} é
+// o número formatado BR. Texto próprio do slide vence;
+// slide https/sem link não ganha nada. O aria-label do
+// slide tel: mantém o número p/ leitor de tela.
+// Correção pós-reauditoria v1.44 (mesmo cache v45): teto
+// DURO de exame de slides — o app examina no máximo os
+// 1.000 primeiros slides BRUTOS da lista (válidos,
+// vazios ou inválidos, tanto faz) e ignora o resto com
+// aviso no console, mesmo que haja válido depois do
+// teto. Sem isso, 200 mil slides inválidos DISTINTOS
+// (porta inválida, título invisível, punycode,
+// credencial na imagem) congelavam a abertura por
+// segundos validando um por um; com o teto, a pior
+// variante medida fica em dezenas de ms (tempos no
+// MANUAL). Dentro do teto, válido depois de vazios/
+// inválidos continua entrando, na ordem, até 30 válidos;
+// checagem barata de conteúdo e memoização continuam.
+// O slideLigue é validado uma vez só, fora do laço. A
+// substituição de variáveis é em passada única: {numero}
+// escrito dentro do nome/slogan não vira número.
+// Correção v1.44 (mesmo cache v45): o CLIMA segue o NOME
+// da Cidade preenchida (ex.: "Tenente Ananias - RN" busca
+// o clima de Tenente Ananias, não das coordenadas fixas
+// antigas de Ipueira). O app geocodifica o nome no
+// Open-Meteo (UF desempata homônimas; sem UF, maior
+// população no Brasil — homônimas sem população
+// conhecida ou empatadas são ambíguas e NÃO rotulam:
+// cai na reserva sem nome ou a temperatura some),
+// guarda as coordenadas achadas por 24 h e só então
+// consulta a temperatura nelas.
+// latitude/longitude do config viram RESERVA opcional:
+// entram se a cidade não for achada/sem internet na
+// geocodificação OU se a consulta de temperatura nas
+// coordenadas achadas falhar — e NUNCA levam o rótulo
+// da cidade (a
+// reserva pode ser de outra cidade, velha: temperatura
+// da reserva aparece só "NN°C", sem nome). Sem cidade
+// achada e sem reserva, a temperatura some — nunca
+// número de outra cidade com o rótulo desta. Cidade
+// vazia/inválida: sem busca e sem rótulo.
 // v1.43 (correção pós-reauditoria, mesmo cache v44):
 // validação de texto igual à do editor (code points e
 // visível de verdade — emoji no teto não some, invisível
@@ -166,7 +211,13 @@ function decodificarPunycode(rotulo) {
   if (!saida.some((cp) => cp >= 128)) return null;
   return String.fromCodePoint.apply(null, saida);
 }
+// Versão global pré-compilada (criar RegExp a cada chamada
+// custava microssegundos por slide plantado).
+const IGNORADOS_UTS46_GLOBAL =
+  new RegExp(IGNORADOS_UTS46.source, "gu");
 function hostPunycodeTemInvisivel(host) {
+  // Sem "xn--" nenhum rótulo é punycode: sai já.
+  if (!/xn--/i.test(String(host || ""))) return false;
   const limpo = String(host || "").toLowerCase()
     .replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (limpo.includes(":")) return false; // IPv6 não é punycode
@@ -268,8 +319,38 @@ function hostNormalizadoEditor(hostCru) {
   }
   return null;
 }
+const _memoHostEditor = new Map();
 function hostEditorValido(hostCru) {
-  const host = hostNormalizadoEditor(hostCru);
+  // Rótulo único ASCII (sem ponto): normalizado continua
+  // um rótulo só (ou recusa) e o editor recusa sempre —
+  // sem pagar a normalização inteira por slide plantado.
+  if (typeof hostCru === "string" &&
+      /^[A-Za-z0-9_-]+$/.test(hostCru)) return false;
+  if (typeof hostCru === "string" &&
+      _memoHostEditor.has(hostCru)) {
+    return _memoHostEditor.get(hostCru);
+  }
+  const resultado = _hostEditorValidoSemCache(hostCru);
+  if (typeof hostCru === "string" &&
+      _memoHostEditor.size < 4096) {
+    _memoHostEditor.set(hostCru, resultado);
+  }
+  return resultado;
+}
+function _hostEditorValidoSemCache(hostCru) {
+  // Host ASCII puro minúsculo sem rótulo xn--: a
+  // normalização é identidade (sem invisível/%/NFKC que
+  // mude, caixa já dobrada), fora ".." final que recusa e
+  // um ponto final que some — mesmo host de
+  // hostNormalizadoEditor, sem pagar a varredura inteira
+  // por slide plantado com host distinto.
+  const host = (typeof hostCru === "string" &&
+      /^[a-z0-9.-]+$/.test(hostCru) &&
+      !hostCru.startsWith("xn--") &&
+      !hostCru.includes(".xn--"))
+    ? (hostCru.endsWith("..") ? null
+       : hostCru.replace(/\.$/, ""))
+    : hostNormalizadoEditor(hostCru);
   if (!host || host.length > 253) return false;
   // Local/privado sobre o host NORMALIZADO (fullwidth/percent/
   // punycode decodificado de localhost cai aqui), rótulo vazio,
@@ -287,19 +368,51 @@ function hostEditorValido(hostCru) {
   }
   return true;
 }
+const _memoHostPrivado = new Map();
 function isPrivateHost(hostname) {
+  if (typeof hostname === "string" &&
+      _memoHostPrivado.has(hostname)) {
+    return _memoHostPrivado.get(hostname);
+  }
+  const resultado = _isPrivateHostSemCache(hostname);
+  if (typeof hostname === "string" &&
+      _memoHostPrivado.size < 4096) {
+    _memoHostPrivado.set(hostname, resultado);
+  }
+  return resultado;
+}
+function _isPrivateHostSemCache(hostname) {
   // URL.hostname mantém os colchetes do IPv6 ("[::1]"): tirar.
   // Ignorados que tenham sobrevivido ao parser somem ANTES da
   // conferência, para o disfarce cair na regra do host real.
   const cru = String(hostname || "").toLowerCase()
     .replace(/^\[|\]$/g, "");
+  // IPv4 puro: cai direto na fórmula de não-global abaixo
+  // (sem ignorados/punycode/localhost no caminho, que não
+  // casam com dígitos e pontos) — mesmo resultado.
+  const ipv4Puro = cru.match(
+    /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Puro) {
+    const a = Number(ipv4Puro[1]), b = Number(ipv4Puro[2]);
+    const c = Number(ipv4Puro[3]), d = Number(ipv4Puro[4]);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 192 && b === 0 && c === 0 && d !== 9 && d !== 10) ||
+      (a === 192 && b === 0 && c === 2) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113);
+  }
   // Rótulo vazio (ponto inicial ou "..", venha de separador
   // Unicode ou %2E já normalizados pelo parser) recusa igual
   // ao editor; ponto final único continua legítimo.
   if (!cru.includes(":") && (cru.startsWith(".") ||
       cru.includes(".."))) return true;
   const host = cru
-    .replace(new RegExp(IGNORADOS_UTS46.source, "gu"), "")
+    .replace(IGNORADOS_UTS46_GLOBAL, "")
     .replace(/\.$/, "");
   if (hostPunycodeTemInvisivel(host)) return true;
   if (!host || host === "localhost" || host === "home.arpa" ||
@@ -535,7 +648,7 @@ function temTextoVisivel(valor) {
 // slide 240 de verdade, URL do stream 2048 (link longo não corta).
 function cfgText(value, max) {
   const teto = (typeof max === "number" && max > 0) ? max : 120;
-  if (typeof value !== "string") return "";
+  if (typeof value !== "string" || value === "") return "";
   // Controle e bidi plantados somem: nome ou slide não pode
   // inverter/esconder texto na tela do ouvinte.
   const limpo = value.replace(
@@ -1054,7 +1167,8 @@ function contraste(a, b) {
 // Texto plantado/inválido (não-texto, vazio, gigante, controle)
 // volta ao padrão; tudo entra por textContent, nunca como HTML.
 // {nome}, {slogan}, {link}, {imagem}, {minutos} e
-// {tempo} são trocados na hora de mostrar.
+// {tempo} são trocados na hora de mostrar; {numero} só
+// vale no slideLigue (número formatado do slide tel:).
 const TEXTOS_PADRAO = {
   playerOficialBotao: "Ouvir no player oficial",
   playerOficialAviso: "O player oficial precisa de internet e não carregou aqui. Toque no botão abaixo para ouvir no player oficial da rádio.",
@@ -1102,29 +1216,57 @@ const TEXTOS_PADRAO = {
   pedirMusicaTexto: "Olá, {nome}! Quero pedir uma música:",
   slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
   slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
-  slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js."
+  slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
+  // PADRÃO VAZIO de propósito (v1.44): sem preencher, slide
+  // tel: com Texto vazio fica SEM legenda automática.
+  slideLigue: ""
 };
 const TEXTOS_MAX = 300;
-function textoTela(chave, vars) {
+// slideLigue: teto 120 e variáveis só {numero}/{nome}/
+// {slogan}, igual ao editor — variável errada ({numeros},
+// {link}...) ou chave solta descarta o texto inteiro
+// (volta ao padrão vazio), nunca aparece literal na tela.
+const SLIDE_LIGUE_MAX = 120;
+function variaveisSlideLigueOk(valor) {
+  const resto = valor.split("{numero}").join("")
+    .split("{nome}").join("").split("{slogan}").join("");
+  return !resto.includes("{") && !resto.includes("}");
+}
+// Modelo validado de um texto da tela, SEM substituir
+// variáveis — quem usa o mesmo modelo muitas vezes (slides)
+// valida uma vez só e reaplica com aplicarVars.
+function textoTelaModelo(chave) {
   const bruto = cfg.textos && cfg.textos[chave];
   // Mesma validação do editor (code points, proibidos e
   // visível de verdade): texto que o editor aceita o app
-  // mostra; plantado inválido volta ao padrão.
-  let valor = (typeof bruto === "string" && bruto.trim() &&
-    [...bruto].length <= TEXTOS_MAX &&
-    !TEXTO_PROIBIDO.test(bruto) && temTextoVisivel(bruto))
+  // mostra; plantado inválido volta ao padrão. slideLigue
+  // vazio/ausente é o padrão válido (sem legenda), não erro.
+  const teto = chave === "slideLigue" ? SLIDE_LIGUE_MAX
+    : TEXTOS_MAX;
+  return (typeof bruto === "string" && bruto.trim() &&
+    [...bruto].length <= teto &&
+    !TEXTO_PROIBIDO.test(bruto) && temTextoVisivel(bruto) &&
+    (chave !== "slideLigue" || variaveisSlideLigueOk(bruto)))
     ? bruto.trim() : TEXTOS_PADRAO[chave];
-  return substituirVars(valor, vars);
+}
+function textoTela(chave, vars) {
+  return substituirVars(textoTelaModelo(chave), vars);
+}
+// Passada ÚNICA sobre o modelo: valor inserido nunca é
+// revarrido — {numero} (ou {nome}/{slogan}) escrito dentro
+// do nome/slogan/link é dado, não variável, e fica literal.
+// Variável desconhecida no modelo também fica literal.
+function aplicarVars(valor, dados) {
+  return valor.replace(/\{([^{}]+)\}/g, (inteiro, chave) =>
+    Object.prototype.hasOwnProperty.call(dados, chave)
+      ? String(dados[chave]) : inteiro);
 }
 function substituirVars(valor, vars) {
   const dados = Object.assign({
     nome: cfgText(cfg.nome) || "a rádio",
     slogan: cfgText(cfg.slogan, 120)
   }, vars || {});
-  Object.keys(dados).forEach((k) => {
-    valor = valor.split("{" + k + "}").join(String(dados[k]));
-  });
-  return valor;
+  return aplicarVars(valor, dados);
 }
 const TAMANHOS = {
   hora: ["--fs-hora", 30, 18, 44, "px"],
@@ -1617,6 +1759,215 @@ async function fetchTextCapped(url, maxBytes, rotulo, origemEsperada) {
   }
 }
 
+// ---------- Clima segue o NOME da cidade ----------
+// A Cidade preenchida manda na temperatura: o nome é
+// geocodificado no Open-Meteo (gratuito, sem chave) e a
+// temperatura é consultada nas coordenadas ACHADAS.
+// Formato documentado da API de geocodificação:
+// GET https://geocoding-api.open-meteo.com/v1/search?
+// name=<cidade>&count=20&language=pt&format=json devolve
+// {results:[{name,latitude,longitude,country_code,
+// admin1,population,...}]}; sem resultado, o campo
+// results vem AUSENTE. admin1 é o nome do estado.
+// Escolha fail-closed: só resultado brasileiro
+// (country_code "BR" exigido sempre, com ou sem UF) com
+// o MESMO nome (sem acento/caixa); com UF escrita
+// ("Nome - UF", "Nome/UF", "Nome, UF" ou "Nome-UF"), só
+// o do estado da UF — homônima de outro estado nunca
+// entra; sem UF, a brasileira de maior população —
+// mas homônimas com população ausente/empatada são
+// ambíguas e não entram (ver escolherResultadoGeo).
+// Nada casando = sem coordenadas da cidade (reserva do
+// config ou temperatura escondida), nunca outra cidade
+// rotulada com este nome. O rótulo é a cidade como o
+// dono escreveu.
+const UF_ESTADO = {
+  AC: "Acre", AL: "Alagoas", AP: "Amapá", AM: "Amazonas",
+  BA: "Bahia", CE: "Ceará", DF: "Distrito Federal",
+  ES: "Espírito Santo", GO: "Goiás", MA: "Maranhão",
+  MT: "Mato Grosso", MS: "Mato Grosso do Sul",
+  MG: "Minas Gerais", PA: "Pará", PB: "Paraíba",
+  PR: "Paraná", PE: "Pernambuco", PI: "Piauí",
+  RJ: "Rio de Janeiro", RN: "Rio Grande do Norte",
+  RS: "Rio Grande do Sul", RO: "Rondônia", RR: "Roraima",
+  SC: "Santa Catarina", SP: "São Paulo", SE: "Sergipe",
+  TO: "Tocantins"
+};
+const CIDADE_MAX = 60; // igual ao editor (validar)
+function normalizarNomeCidade(valor) {
+  return valor.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[-.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+// Cidade válida p/ o clima, ou null (vazia/inválida:
+// sem busca e sem rótulo). Igual ao editor: teto de 60,
+// controle/bidi barrados, só letras (acento vale),
+// espaços, hífen, apóstrofo e ponto no nome; UF válida
+// no fim separada por -, / ou , (com ou sem espaços).
+// Sufixo de 2 letras que não é UF é parte do nome
+// (ex.: "Xangri-lá"). Nome com menos de 2 letras ou
+// começando/terminando em pontuação não vale.
+function analisarCidade(bruto) {
+  if (typeof bruto !== "string") return null;
+  const rotulo = bruto.trim();
+  if (!rotulo || [...rotulo].length > CIDADE_MAX ||
+      TEXTO_PROIBIDO.test(rotulo)) return null;
+  let nome = rotulo;
+  let uf = null;
+  const m = rotulo.match(/^(.+?)\s*[-/,]\s*([A-Za-z]{2})$/);
+  if (m && UF_ESTADO[m[2].toUpperCase()]) {
+    nome = m[1].trim();
+    uf = m[2].toUpperCase();
+  }
+  if (!/^[\p{L}\p{M} .'\u2019-]+$/u.test(nome)) return null;
+  if ((nome.match(/\p{L}/gu) || []).length < 2) return null;
+  if (!/^\p{L}/u.test(nome) || !/\p{L}$/u.test(nome)) return null;
+  return { rotulo, nome, uf,
+           chave: normalizarNomeCidade(nome) + "|" + (uf || "") };
+}
+function coordsValidas(lat, lon) {
+  // Só número de verdade: null/true/texto não vira 0,0
+  // nem 1,1 rotulado com a cidade. 0,0 é recusado (é o
+  // "sem reserva" do config).
+  return typeof lat === "number" && typeof lon === "number" &&
+    Number.isFinite(lat) && Number.isFinite(lon) &&
+    Math.abs(lat) <= 90 && Math.abs(lon) <= 180 &&
+    !(lat === 0 && lon === 0);
+}
+// Cache das coordenadas achadas, por cidade normalizada,
+// por 24 h (memória + localStorage quando houver).
+// Trocar a cidade troca a chave: cache velho de outra
+// cidade nunca é usado. Ao reler, tudo é revalidado
+// (coordenadas na faixa, UF e nome casando, prazo) —
+// registro vencido/malformado é ignorado e a busca
+// refaz. RESIDUAL DECLARADO: quem tem acesso ao
+// aparelho/navegador pode FORJAR um registro bem
+// formado (nome/UF casando, prazo válido) com
+// coordenadas de outro lugar, e a temperatura desse
+// lugar aparece rotulada com a cidade por até 24 h —
+// no cliente não há como assinar o cache. É acesso
+// local ao próprio aparelho; apagar os dados do site
+// limpa. Declarado no MANUAL, não escondido.
+const GEO_CACHE_PREFIXO = "clima-cidade-v1:";
+const GEO_CACHE_PRAZO = 24 * 60 * 60 * 1000;
+const _geoMemoria = new Map();
+function _registroGeoValido(dados, cidade) {
+  const agora = Date.now();
+  if (!dados || typeof dados !== "object" ||
+      Array.isArray(dados) ||
+      !coordsValidas(dados.lat, dados.lon) ||
+      typeof dados.ts !== "number" ||
+      !Number.isFinite(dados.ts) ||
+      dados.ts > agora || agora - dados.ts >= GEO_CACHE_PRAZO ||
+      dados.uf !== (cidade.uf || null) ||
+      dados.nome !== normalizarNomeCidade(cidade.nome)) {
+    return null;
+  }
+  return { lat: dados.lat, lon: dados.lon };
+}
+function lerCacheGeo(cidade) {
+  const daMemoria = _registroGeoValido(
+    _geoMemoria.get(cidade.chave), cidade);
+  if (daMemoria) return daMemoria;
+  try {
+    const bruto = window.localStorage.getItem(
+      GEO_CACHE_PREFIXO + cidade.chave);
+    if (typeof bruto !== "string" || bruto.length > 512) {
+      return null;
+    }
+    const dados = JSON.parse(bruto);
+    const achado = _registroGeoValido(dados, cidade);
+    if (achado) _geoMemoria.set(cidade.chave, dados);
+    return achado;
+  } catch (_) {
+    return null; // sem storage/JSON quebrado: busca de novo
+  }
+}
+function gravarCacheGeo(cidade, coords) {
+  const registro = { lat: coords.lat, lon: coords.lon,
+    ts: Date.now(), uf: cidade.uf || null,
+    nome: normalizarNomeCidade(cidade.nome) };
+  _geoMemoria.set(cidade.chave, registro);
+  try {
+    window.localStorage.setItem(
+      GEO_CACHE_PREFIXO + cidade.chave,
+      JSON.stringify(registro));
+  } catch (_) { /* memória já guarda nesta abertura */ }
+}
+// Escolha do resultado (fail-closed, ver cabeçalho do
+// bloco): resposta fora do formato documentado, results
+// ausente/não-lista, nome diferente, fora do Brasil,
+// estado divergente da UF ou coordenada inválida nunca
+// viram clima desta cidade. HOMÔNIMAS AMBÍGUAS também
+// não: com mais de um lugar distinto casando (sem UF,
+// ou dentro do mesmo estado com UF), só entra se TODOS
+// tiverem população conhecida (>0) e houver uma maior
+// única — população ausente de qualquer candidata ou
+// empate no topo = ambíguo, devolve null e quem chama
+// cai na reserva SEM nome ou esconde a temperatura.
+// Nunca chuta a primeira da lista rotulando com a
+// cidade. Entradas repetidas do MESMO lugar (mesmas
+// coordenadas) contam uma vez só.
+function escolherResultadoGeo(data, cidade) {
+  if (!data || typeof data !== "object" ||
+      Array.isArray(data)) return null;
+  if (data.results === undefined) return null;
+  if (!Array.isArray(data.results)) return null;
+  const nomeAlvo = normalizarNomeCidade(cidade.nome);
+  const estadoAlvo = cidade.uf
+    ? normalizarNomeCidade(UF_ESTADO[cidade.uf]) : null;
+  const candidatos = [];
+  for (const r of data.results.slice(0, 20)) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+    if (typeof r.name !== "string" ||
+        normalizarNomeCidade(r.name) !== nomeAlvo) continue;
+    if (!coordsValidas(r.latitude, r.longitude)) continue;
+    if (r.country_code !== "BR") continue;
+    if (estadoAlvo && (typeof r.admin1 !== "string" ||
+        normalizarNomeCidade(r.admin1) !== estadoAlvo)) continue;
+    const pop = (typeof r.population === "number" &&
+      Number.isFinite(r.population) && r.population > 0)
+      ? r.population : null;
+    const repetido = candidatos.find((c) =>
+      c.lat === r.latitude && c.lon === r.longitude);
+    if (repetido) {
+      if (repetido.pop === null) repetido.pop = pop;
+      continue;
+    }
+    candidatos.push({ lat: r.latitude, lon: r.longitude, pop });
+  }
+  if (!candidatos.length) return null;
+  if (candidatos.length === 1) {
+    return { lat: candidatos[0].lat, lon: candidatos[0].lon };
+  }
+  if (candidatos.some((c) => c.pop === null)) return null;
+  candidatos.sort((a, b) => b.pop - a.pop);
+  if (candidatos[0].pop === candidatos[1].pop) return null;
+  return { lat: candidatos[0].lat, lon: candidatos[0].lon };
+}
+async function coordsDaCidade(cidade) {
+  const cache = lerCacheGeo(cidade);
+  if (cache) return cache;
+  const url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+    encodeURIComponent(cidade.nome) +
+    "&count=20&language=pt&format=json";
+  // Mesmo fetch com teto/prazo da temperatura: o prazo
+  // cobre o corpo inteiro (AbortController até o fim da
+  // leitura) e redirect p/ fora da origem é recusado.
+  const text = await fetchTextCapped(url, 32768,
+    "Cidade do clima", "https://geocoding-api.open-meteo.com");
+  if (text === null) return null;
+  let data;
+  try { data = JSON.parse(text); } catch (_) { return null; }
+  const coords = escolherResultadoGeo(data, cidade);
+  if (coords) gravarCacheGeo(cidade, coords);
+  return coords;
+}
+
 // ---------- Faixa: hora certa, calendário e temperatura ----------
 (function setupInfoBar() {
   const bar = $("infoBar");
@@ -1674,32 +2025,75 @@ async function fetchTextCapped(url, maxBytes, rotulo, origemEsperada) {
     // menos de 5 min (o ciclo normal é de 15 min).
     if (Date.now() - lastTempAt < 5 * 60 * 1000) return;
     lastTempAt = Date.now();
-    const lat = cfg.latitude;
-    const lon = cfg.longitude;
-    // Só número de verdade: null/true/texto não vira 0,0 nem 1,1
-    // rotulado com a cidade. 0,0 também é recusado.
-    if (typeof lat !== "number" || typeof lon !== "number" ||
-        !Number.isFinite(lat) || !Number.isFinite(lon) ||
-        Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return;
-    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat +
-      "&longitude=" + lon + "&current=temperature_2m&timezone=America%2FSao_Paulo";
-    try {
-      // Redirect da temperatura também não muda a origem: só
-      // vale resposta final do próprio open-meteo (https público,
-      // sem credencial); outra origem esconde a temperatura.
-      const text = await fetchTextCapped(url, 32768, "Temperatura",
-        "https://api.open-meteo.com");
-      if (text === null) throw new Error("sem resposta");
-      const data = JSON.parse(text);
-      const temp = data && data.current && data.current.temperature_2m;
-      if (typeof temp !== "number" || !Number.isFinite(temp) || temp < -50 || temp > 60) {
-        throw new Error("temperatura inválida");
-      }
-      const cidade = cfgText(cfg.cidade);
-      const tempText = Math.round(temp) + "°C" + (cidade ? " em " + cidade : "");
-      if (tempEl.textContent !== tempText) tempEl.textContent = tempText;
-    } catch (_) {
+    // O clima segue o NOME da Cidade: geocodifica o nome
+    // e consulta a temperatura nas coordenadas achadas.
+    // latitude/longitude do config são só RESERVA
+    // opcional: entram quando a cidade não é achada
+    // (nome sem resultado no Brasil/UF, homônimas
+    // ambíguas, sem internet na busca) OU quando a
+    // consulta de temperatura nas coordenadas achadas
+    // falha. Temperatura da RESERVA nunca leva o rótulo
+    // da cidade: a reserva pode ter ficado de outra
+    // cidade (trocar a Cidade mantendo latitude/
+    // longitude velhas) e rotular seria clima errado
+    // com nome novo — só "NN°C", sem nome. Rótulo só
+    // quando as coordenadas vieram da cidade achada
+    // pelo nome E a temperatura veio delas. Cidade
+    // vazia/inválida: sem busca e sem rótulo. Sem
+    // cidade achada e sem reserva válida (ou as duas
+    // consultas falhando), a temperatura some honesta.
+    const cidade = analisarCidade(cfg.cidade);
+    let coordsCidade = null;
+    if (cidade) {
+      try { coordsCidade = await coordsDaCidade(cidade); }
+      catch (_) { coordsCidade = null; } // falha da busca: reserva
+    }
+    const reserva = coordsValidas(cfg.latitude, cfg.longitude)
+      ? { lat: cfg.latitude, lon: cfg.longitude } : null;
+    // Uma consulta de temperatura; null = falhou (rede,
+    // redirect p/ outra origem, corpo/resposta inválida).
+    async function buscarTemp(coords) {
+      const url = "https://api.open-meteo.com/v1/forecast?latitude=" + coords.lat +
+        "&longitude=" + coords.lon + "&current=temperature_2m&timezone=America%2FSao_Paulo";
+      try {
+        // Redirect da temperatura também não muda a origem: só
+        // vale resposta final do próprio open-meteo (https público,
+        // sem credencial); outra origem é falha da consulta.
+        const text = await fetchTextCapped(url, 32768, "Temperatura",
+          "https://api.open-meteo.com");
+        if (text === null) return null;
+        const data = JSON.parse(text);
+        const temp = data && data.current && data.current.temperature_2m;
+        if (typeof temp !== "number" || !Number.isFinite(temp) ||
+            temp < -50 || temp > 60) return null;
+        return temp;
+      } catch (_) { return null; }
+    }
+    let temp = null;
+    let daCidade = false;
+    if (coordsCidade) {
+      temp = await buscarTemp(coordsCidade);
+      daCidade = temp !== null;
+    }
+    if (temp === null && reserva &&
+        !(coordsCidade && reserva.lat === coordsCidade.lat &&
+          reserva.lon === coordsCidade.lon)) {
+      // Cidade achada mas a temperatura dela falhou (ou
+      // cidade não achada): tenta a reserva, SEM rótulo.
+      temp = await buscarTemp(reserva);
+      daCidade = false;
+    }
+    if (temp === null) {
       if (tempEl.textContent) tempEl.textContent = ""; // falha esconde só a temperatura
+    } else {
+      // Rótulo = cidade como o dono escreveu, SÓ se a
+      // temperatura veio das coordenadas dela achada
+      // pelo nome; reserva (ou cidade vazia/inválida)
+      // mostra só o número, nunca nome de cidade em
+      // clima de outro lugar.
+      const tempText = Math.round(temp) + "°C" +
+        (cidade && daCidade ? " em " + cidade.rotulo : "");
+      if (tempEl.textContent !== tempText) tempEl.textContent = tempText;
     }
     renderBar();
   }
@@ -2006,19 +2400,160 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     return "";
   }
 
-  if (raw.length > 30) console.warn("Slides: só os 30 primeiros são usados.");
-  const slides = raw
-    .filter((s) => s && (validImage(s.imagem) || cfgText(s.titulo) || cfgText(s.texto)))
-    .slice(0, 30)
-    .map((s) => ({
-      imagem: validImage(s.imagem),
+  // TETO DURO DE EXAME: no máximo os 1.000 primeiros
+  // slides BRUTOS são examinados (válidos, vazios ou
+  // inválidos — contam todos), e no máximo 30 VÁLIDOS
+  // entram. É o teto de exame que fecha a classe do
+  // congelamento: 200 mil slides inválidos DISTINTOS
+  // (porta inválida na imagem, título invisível +
+  // imagem inválida, punycode, credencial) custavam
+  // segundos validando um por um, porque nenhum virava
+  // válido p/ bater no teto de 30 e a memoização só
+  // ajuda repetido. Com 1.000, a pior variante medida
+  // fica em dezenas de ms (MANUAL). Lista maior que o
+  // teto: o resto é IGNORADO sem exame, mesmo com
+  // válido depois dele, e o console avisa nomeando o
+  // teto e o total. Dentro do teto, válido depois de
+  // vazios/inválidos continua entrando, na ordem (o
+  // editor limita a 30, então lista normal nunca chega
+  // perto do teto). Checagem barata de conteúdo antes
+  // de validar URL/imagem e memoização continuam.
+  // Depois do 30º válido dentro do teto, a varredura
+  // continua só p/ saber se um válido foi cortado DE
+  // FATO: esse aviso só sai nesse caso (30 válidos +
+  // inválidos depois, dentro do teto, = sem aviso).
+  // slideLigue validado UMA vez, fora do laço (modelo +
+  // nome/slogan prontos; por slide só troca o {numero}).
+  const SLIDES_EXAMINAR_MAX = 1000;
+  const slideLigueModelo = textoTelaModelo("slideLigue");
+  const slideLigueDados = {
+    nome: cfgText(cfg.nome) || "a rádio",
+    slogan: cfgText(cfg.slogan, 120),
+    numero: ""
+  };
+  const _memoSlide = new Map();
+  function validacaoMemoizada(tipo, valor, validar) {
+    if (typeof valor !== "string") return validar(valor);
+    const chave = tipo + "\n" + valor;
+    if (_memoSlide.has(chave)) return _memoSlide.get(chave);
+    const resultado = validar(valor);
+    if (_memoSlide.size < 4096) _memoSlide.set(chave, resultado);
+    return resultado;
+  }
+  function imagemHttpsHostRecusado(valor) {
+    if (typeof valor !== "string") return false;
+    const v = valor.trim();
+    if (!/^https:\/\//i.test(v)) return false;
+    const hostCru = hostCruDaUrl(v);
+    return Boolean(hostCru) && !hostCru.startsWith("[") &&
+      !hostEditorValido(hostCru);
+  }
+  const slides = [];
+  let cortou = false;
+  const examinar = Math.min(raw.length, SLIDES_EXAMINAR_MAX);
+  for (let indice = 0; indice < examinar; indice++) {
+    const s = raw[indice];
+    if (!s || typeof s !== "object") continue;
+    const titulo = (typeof s.titulo === "string" && s.titulo)
+      ? cfgText(s.titulo, 120) : "";
+    const texto = (typeof s.texto === "string" && s.texto)
+      ? cfgText(s.texto, 240) : "";
+    const imagemBruta = s.imagem;
+    const linkBruto = s.link;
+    let imagem = "";
+    let link = "";
+    let imagemValidada = false;
+    let linkValidado = false;
+    // Legenda efetiva (v1.44): texto do dono vence; sem
+    // texto, SÓ slide tel: pode usar o slideLigue que o
+    // dono preencheu (padrão vazio = sem legenda, nunca
+    // "Ligue:" automático). https/sem link: nada.
+    let textoEfetivo = texto;
+    if (!titulo && !texto) {
+      // Barato primeiro: sem imagem bruta e sem chance de
+      // legenda tel:, nada aqui aparece — nem valida URL.
+      const temImagemBruta = typeof imagemBruta === "string"
+        ? imagemBruta.trim() !== ""
+        : Boolean(String(imagemBruta || "").trim());
+      const podeLigue = Boolean(slideLigueModelo) &&
+        typeof linkBruto === "string" &&
+        linkBruto.trim().startsWith("tel:");
+      if (!temImagemBruta && !podeLigue) continue;
+      if (temImagemBruta) {
+        // Imagem https com host já recusado pelo validador
+        // de host: validHttpsUrl recusaria igual, sem pagar
+        // a validação inteira por slide plantado distinto.
+        const chaveMemo = typeof imagemBruta === "string"
+          ? "imagem\n" + imagemBruta : null;
+        if (chaveMemo && _memoSlide.has(chaveMemo)) {
+          imagem = _memoSlide.get(chaveMemo);
+          imagemValidada = true;
+        } else if (imagemHttpsHostRecusado(imagemBruta)) {
+          imagem = "";
+          imagemValidada = true;
+          if (chaveMemo && _memoSlide.size < 4096) {
+            _memoSlide.set(chaveMemo, "");
+          }
+        } else {
+          imagem = validacaoMemoizada("imagem", imagemBruta,
+            validImage);
+          imagemValidada = true;
+        }
+      }
+      if (!imagem) {
+        if (!podeLigue) continue;
+        link = validacaoMemoizada("link", linkBruto,
+          validSlideLink);
+        linkValidado = true;
+        if (!link.startsWith("tel:")) continue;
+        slideLigueDados.numero = formatarTelefoneBr(link);
+        textoEfetivo = aplicarVars(slideLigueModelo,
+          slideLigueDados);
+        // Modelo só "{slogan}" com slogan vazio vira "" e
+        // o slide não aparece (editor simula igual e barra
+        // como vazio, nomeando).
+        if (!textoEfetivo) continue;
+      }
+    }
+    if (!imagemValidada) {
+      imagem = validacaoMemoizada("imagem", imagemBruta,
+        validImage);
+    }
+    if (!linkValidado) {
+      link = (typeof linkBruto === "string" && linkBruto.trim())
+        ? validacaoMemoizada("link", linkBruto, validSlideLink)
+        : "";
+    }
+    if (!textoEfetivo && slideLigueModelo &&
+        link.startsWith("tel:")) {
+      slideLigueDados.numero = formatarTelefoneBr(link);
+      textoEfetivo = aplicarVars(slideLigueModelo,
+        slideLigueDados);
+    }
+    if (!imagem && !titulo && !textoEfetivo) continue;
+    if (slides.length >= 30) { cortou = true; break; }
+    slides.push({
+      imagem,
       alt: cfgText(s.alt, 120),
-      titulo: cfgText(s.titulo, 120),
-      texto: cfgText(s.texto, 240),
-      imagemInvalida: Boolean(String(s.imagem || "").trim()) && !validImage(s.imagem),
-      link: validSlideLink(s.link),
+      titulo,
+      texto,
+      textoEfetivo,
+      imagemInvalida: Boolean(String(imagemBruta || "").trim()) && !imagem,
+      link,
       segundos: Math.min(30, Math.max(3, Number(s.segundos) || 6))
-    }));
+    });
+  }
+  if (raw.length > SLIDES_EXAMINAR_MAX) {
+    console.warn("Slides: a lista tem " + raw.length +
+      " slides; só os " + SLIDES_EXAMINAR_MAX +
+      " primeiros foram examinados e o resto foi " +
+      "ignorado (mesmo que haja slide válido depois " +
+      "do teto). O editor limita a 30 slides.");
+  }
+  if (cortou) {
+    console.warn("Slides: só os 30 primeiros slides " +
+      "válidos são usados.");
+  }
 
   if (!slides.length) return;
   box.hidden = false;
@@ -2054,10 +2589,9 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
       // Uma legenda só: título/texto e, se a imagem quebrar, o
       // aviso entra NA MESMA legenda (nunca duas empilhadas).
       let cap = null;
-      const numeroTel = slide.link && slide.link.startsWith("tel:")
-        ? formatarTelefoneBr(slide.link) : "";
-      const textoCap = slide.texto ||
-        (numeroTel ? "Ligue: " + numeroTel : "");
+      // Só título/texto do dono (textoEfetivo já resolve o
+      // slideLigue opt-in); sem os dois, sem legenda.
+      const textoCap = slide.textoEfetivo;
       if (slide.titulo || textoCap) {
         cap = document.createElement("div");
         cap.className = "slide-caption";
@@ -2103,9 +2637,9 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
         strong.textContent = slide.titulo;
         textBox.appendChild(strong);
       }
-      if (slide.texto) {
+      if (slide.textoEfetivo) {
         const span = document.createElement("span");
-        span.textContent = slide.texto;
+        span.textContent = slide.textoEfetivo;
         textBox.appendChild(span);
       }
       if (slide.imagemInvalida) {
@@ -2135,7 +2669,7 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     // pula entre slides.)
     const slide = slides[index] || {};
     const tamanho = (slide.titulo || "").length +
-      (slide.texto || "").length;
+      (slide.textoEfetivo || "").length;
     document.body.dataset.legenda =
       tamanho > 190 ? "grande" : (tamanho > 80 ? "media" : "curta");
   }

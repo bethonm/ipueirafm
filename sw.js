@@ -155,7 +155,7 @@
 //   caminho (entradas fora deste escopo) e cache de prefixo
 //   desconhecido nunca são tocados. Cache vazio é mantido: não
 //   guarda dado nenhum.
-const CACHE = "ipueira-fm-v51";
+const CACHE = "ipueira-fm-v48";
 const CACHE_PREFIX = "ipueira-fm-";
 const PREFIXOS_CONHECIDOS = ["moria-fm-", "ipueira-fm-"];
 // Sem config.js de propósito (ver acima).
@@ -1356,7 +1356,7 @@ function configValido(texto) {
 // crypto.subtle, recusa (fail-closed): SW só roda em contexto
 // seguro, onde subtle existe.
 const HASH_APP_JS =
-  "e05f2f57f5f9c47908c917428924b8919e5ab402dffa42e29561c28cbccbd72c";
+  "80b21686ba84adf88736b7957214da113feb059ec6f0bb8680a3e68e07889ef5";
 const HASH_STYLE_CSS =
   "77c4b84cc03eb4c2bacdc6d10f972594af8011947b75421b6e1bbf4c22042307";
 async function resumoHex(buf, deadline) {
@@ -1406,7 +1406,7 @@ function decodificarEntidades(valor) {
 }
 
 const CSP_ESPERADA = "default-src 'self'; img-src 'self' data: https:; " +
-  "media-src 'none'; connect-src 'self' https:; " +
+  "media-src 'none'; connect-src 'self' https://geocoding-api.open-meteo.com https://api.open-meteo.com; " +
   "style-src 'self' 'unsafe-inline'; " +
   "script-src 'self' https://cdn.cloud.caster.fm; " +
   "frame-src https://widgets.cloud.caster.fm; " +

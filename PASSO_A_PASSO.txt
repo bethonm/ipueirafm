@@ -57,11 +57,21 @@ com setas, pontinhos, arrastar no celular e botão "Pausar slides".
    link: "https://site-ou-whatsapp-do-anunciante",
    segundos: 6
    Clicar no slide abre o link em nova aba. Link também pode
-   ser tel:+55DDDnumero brasileiro válido (faz ligação, com
-   o número em texto). Link vazio/inválido = slide sem clique.
+   ser tel:+55DDDnumero brasileiro válido (faz ligação).
+   Slide tel: com Texto vazio NÃO mostra legenda automática
+   "Ligue: número": a legenda é só o que você escreveu.
+   Quer o número na legenda? No editor, aba Tela/Textos,
+   campo "Slide tel: legenda se Texto vazio", escreva
+   Ligue: {numero} e aplique. Não quer? Deixe vazio (padrão)
+   ou apague o campo e aplique. Texto do slide preenchido
+   sempre vence. Link vazio/inválido = slide sem clique.
 3. Slide só de texto: imagem: "" e preencha titulo e texto.
 4. Para adicionar, copie um bloco inteiro e troque os dados.
    Para tirar, apague o bloco. slides: [] esconde a área inteira.
+   Máximo de 30 slides no editor; no app só os 1.000
+   primeiros da lista são examinados (o resto é ignorado
+   com aviso no console) p/ lista gigante não congelar a
+   abertura.
 5. Os dois slides de exemplo e o slide de texto que já vêm no
    pacote são só exemplos: troque pelos comerciais de verdade
    antes de divulgar.
@@ -99,16 +109,16 @@ vencer o som para e aparece "Ligar o player", que monta
 um player novo; religar sem internet mostra o botão de
 reserva e, voltando a internet, o app tenta de novo.
 
-ATUALIZAR DA v1.42 PARA A v1.43
+ATUALIZAR DA v1.43 PARA A v1.44
 -------------------------------
 NÃO extraia o zip novo por cima sem guardar o config.js
 editado (WhatsApp/YouTube/slides se perdem): guarde uma
-cópia, extraia a v1.43, abra o editor novo e copie os
-valores guardados. As opções antigas do Participe são
-convertidas para a lista nova pelo editor novo (a
-descrição antiga de cada opção sai). Voltar atrás =
-restaurar o pacote inteiro da v1.42 (zip + config),
-não só o editor.
+cópia, extraia a v1.44, abra o editor novo e copie os
+valores guardados. O config da v1.43 (sem slideLigue) é
+lido como legenda vazia e ao aplicar ganha slideLigue: "";
+o editor da v1.43 recusa o config novo nomeando
+textos.slideLigue. Voltar atrás = restaurar o pacote
+inteiro da v1.43 (zip + config), não só o editor.
 
 CORES DO APP
 ------------
@@ -129,8 +139,23 @@ PLAYER OFICIAL CASTER.FM
   Se não carregar, aparece o botão "Ouvir no player
   oficial" para https://ipueirafm.ismyradio.com/player.
 - HORA/DATA/TEMPERATURA: faixa abaixo da logo com hora certa,
-  calendário e temperatura de Ipueira-RN (já configurada:
-  mostrarTemperatura + latitude/longitude).
+  calendário e temperatura da Cidade preenchida (hoje
+  Ipueira-RN). QUEM MANDA NO CLIMA É O NOME DA CIDADE:
+  preencher "Tenente Ananias - RN" no campo Cidade do
+  editor mostra o clima de Tenente Ananias-RN (a UF
+  desempata cidades com o mesmo nome; sem UF, homônimas
+  sem população conhecida/empatadas são ambíguas e não
+  rotulam — escreva a UF. UF que não existe, tipo
+  "Ipueira - XX", o editor avisa ao aplicar). latitude/
+  longitude são só reserva opcional, se a cidade não
+  for achada ou se a consulta de temperatura dela
+  falhar — e temperatura da reserva aparece SEM o
+  nome da cidade (pode ser reserva velha, de outra
+  cidade); sem cidade achada e sem reserva (ou sem
+  internet), a temperatura some sem inventar. As
+  coordenadas achadas ficam guardadas no aparelho por
+  24 h (residual: quem tem acesso ao aparelho pode
+  forjar esse registro; apagar os dados do site limpa).
   Ligue/desligue em mostrarRelogio/mostrarTemperatura no config.js.
 
 PUBLICAR GRÁTIS NO GITHUB PAGES
@@ -148,7 +173,11 @@ PUBLICAR GRÁTIS NO GITHUB PAGES
    manifest.webmanifest, sw.js, og.png, icons/icon-192.png,
    icons/icon-512.png, icons/maskable-512.png,
    icons/apple-touch-icon.png, icons/favicon-64.png,
-   logo/logo.png e a foto de cada slide citada no config.js
+   programacao/domingo.txt, programacao/segunda.txt,
+   programacao/terca.txt, programacao/quarta.txt,
+   programacao/quinta.txt, programacao/sexta.txt,
+   programacao/sabado.txt, logo/logo.png e a foto de cada
+   slide citada no config.js
    (slides/<nome-da-foto>). NÃO arraste as pastas icons, logo
    e slides: dentro delas ficam LEIA-ME.txt e backups
    (.bak-...) de imagem com EXIF/GPS, que não podem ser
@@ -193,8 +222,8 @@ O QUE ESTA PÁGINA FAZ
 - Logo da rádio (nome e slogan já estão na logo);
   clicar na logo abre o site oficial
   https://ipueirafm.ismyradio.com/ em nova aba.
-- Faixa com hora certa ao vivo, data e temperatura de
-  Ipueira-RN.
+- Faixa com hora certa ao vivo, data e temperatura da
+  Cidade preenchida (hoje Ipueira-RN), pelo nome dela.
 - Área de slides de fotos/textos/comerciais, passando sozinha,
   com setas, pontinhos, arrastar e pausar.
 - Player oficial embutido do Caster.fm COMPLETO (PLAY,
@@ -220,7 +249,8 @@ O QUE ESTA PÁGINA FAZ
 LIMITES HONESTOS
 ----------------
 - Sem internet, a página abre pelo cache mas o player não
-  toca; visual/marca/anúncios do player são do Caster.fm.
+  toca e a temperatura some; visual/marca/anúncios do
+  player são do Caster.fm.
 - Trocar o nome no config.js muda título/compartilhar/status, mas o nome do aplicativo
   instalado fica no manifest.webmanifest.
 - O GitHub Pages hospeda só a página; quem transmite o áudio
