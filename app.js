@@ -1,25 +1,509 @@
 "use strict";
+// v1.42: funções da Moriá FM v2.50 (Participe, Programação/
+// grade, slide tel:/alt/legenda em cima/caixa fixa) sobre a
+// v1.41, mantendo o player oficial Caster.fm.
+// v1.40: player oficial embutido do Caster.fm substitui o
+// player próprio (plano free só permite ouvir pelo player
+// deles). Sem stream direto, sem autoplay: PLAY é toque no
+// widget. Fallback honesto p/ o pop-up oficial se o widget
+// não carregar.
+// Correção pós-reauditoria v2.47/v1.38: underscore em
+// rótulo IDN literal editor = app — o navegador codifica
+// "münchen_test" como xn--mnchen_test-thb (underscore no
+// segmento básico do punycode) e o editor aceita, mas o
+// decodificador do app recusava "_" na entrada, tratava o
+// rótulo como invisível e derrubava o host. Agora "_" vale
+// no segmento básico (antes do último hífen); no trecho
+// codificado continua inválido, e xn-- literal com "_"
+// continua recusado nos dois (gate do resto em
+// hostNormalizadoEditor / _host_normalizado).
+// Correção pós-reauditoria v2.45/v1.36: host punycode
+// round-trip ß/ς igual no app e no editor — são desvios
+// NÃO-transicionais do UTS46: o navegador preserva ß/ς
+// (xn--zca/xn--3xa) em vez de dobrar p/ ss/σ, então o app
+// não dobra mais na renormalização (recusava o punycode
+// legítimo que o editor aceitava) e o editor confere o
+// round-trip do xn-- igual ao app (fullwidth/maiúscula
+// acentuada dentro do punycode recusa nos dois).
+// Correção pós-reauditoria v2.44/v1.35: host com regra
+// bidi IDNA (RFC 5893) igual no app e no editor — no app
+// quem impõe é o parser de URL do navegador (rótulo com
+// R/AL/AN, hebraico/árabe/dígito arábico-índico, só vale
+// como rótulo RTL inteiro); o editor espelha a regra
+// (_rotulo_bidi_ok), pois aceitava 261 caracteres BMP
+// desses blocos em rótulo latino que o navegador recusa,
+// e recusava marcas/caracteres novos que ele aceita.
+// Correção pós-reauditoria v2.43/v1.34: host não-global
+// IANA recusado igual no app e no editor (registros
+// special-purpose IPv4+IPv6 inteiros, incl. benchmarking
+// 198.18.0.0/15 e 2001:2::/48, discard 100::/64, bloco
+// 2001::/23 fora das exceções globais anycast/AMT/AS112,
+// ORCHIDv2/DET, documentação v4/v6 incl. 3fff::/20 e
+// SRv6 5f00::/16; embutido não-global em mapeado/NAT64/
+// 6to4/Teredo também recusa), conjunto de cores inviável
+// fecha por busca binária nos fundos (sem travar a
+// abertura; simulação do editor espelha e dá o mesmo
+// hex) e parser do editor nomeia fechamento incompatível.
 
 const cfg = window.RADIO_CONFIG || {};
 const $ = (id) => document.getElementById(id);
 
 // Só https sem credencial embutida (user:senha@) vira link válido:
 // num repositório público, credencial no config é senha publicada.
+// Ignorados UTS46/IDNA (lista completa): o parser de URL de
+// alguns navegadores REMOVE estes caracteres do host, outros
+// recusam — "local<U+034F>host" vira localhost num e erro no
+// outro, e o editor pode divergir do app. Regra única e
+// fail-closed: host com qualquer um deles (literal ou
+// percent-codificado) é recusado, em redes/
+// slide/endereço/site. Host público normal não usa nenhum.
+const IGNORADOS_UTS46 =
+  /[\p{Cf}\u0080-\u009f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e00ff}\u{e0100}-\u{e01ef}]/u;
+// Punycode (xn--): o parser de URL mantém o rótulo codificado,
+// então invisível plantado dentro dele (U+E0000, U+2065,
+// U+1BCA0, U+1D173...) não aparece na autoridade crua nem no
+// hostname — mas o nome decodificado é o que o ouvinte lê (e
+// o que outro parser pode normalizar). Decodifica cada rótulo
+// xn-- (RFC 3492) e recusa invisível/ignorado/Cf/controle no
+// host decodificado, igual ao editor. Rótulo xn-- que não
+// decodifica também recusa (fail-closed).
+const INVISIVEL_DECODIFICADO =
+  /[.\u3002\uff0e\uff61\ufe52\u2024\ufe12\u2025\ufe30\u2026/@:?#[\]\\%\p{Cf}\p{Cc}\p{Zs}\p{Zl}\p{Zp}\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e00ff}\u{e0100}-\u{e01ef}]/u;
+// Separador de rótulo escondido no cru decodificado do
+// punycode: ponto, separadores IDNA (。．｡) e variantes que
+// só o NFKC vira ponto/separador (﹒․︒‥︰… e afins, ex.:
+// xn--ab-d82n = "a︒b"). Qualquer caractere cujo NFKC
+// contenha "." ou separador IDNA recusa, igual ao editor —
+// lista fechada sozinha deixava variante nova passar.
+const SEPARADOR_DECODIFICADO =
+  /[.\u3002\uff0e\uff61\ufe52\u2024\ufe12\u2025\ufe30\u2026/@:?#[\]\\%]/;
+function temSeparadorDecodificado(texto) {
+  if (SEPARADOR_DECODIFICADO.test(texto)) return true;
+  for (const c of texto) {
+    const nfkc = c.normalize("NFKC");
+    if (nfkc.includes(".") ||
+        /[\u3002\uff0e\uff61\ufe52\u2024\ufe12\u2025\ufe30\u2026]/
+          .test(nfkc)) return true;
+  }
+  return false;
+}
+function decodificarPunycode(rotulo) {
+  // Devolve o texto decodificado ou null se inválido.
+  const entrada = rotulo.slice(4); // sem "xn--"
+  // "_" só no segmento básico (antes do último hífen, onde
+  // os ASCII do rótulo são copiados): é assim que o
+  // navegador codifica IDN com underscore literal
+  // (münchen_test -> xn--mnchen_test-thb). No trecho
+  // codificado, digito("_") cai fora do alfabeto e recusa.
+  if (!entrada || entrada.length > 59 ||
+      !/^[a-z0-9_-]+$/i.test(entrada)) return null;
+  const base = 36, tmin = 1, tmax = 26, skew = 38, damp = 700;
+  const inicial = 128, viesInicial = 72;
+  const adaptar = (delta, pontos, primeiro) => {
+    delta = primeiro ? Math.floor(delta / damp) : delta >> 1;
+    delta += Math.floor(delta / pontos);
+    let k = 0;
+    while (delta > ((base - tmin) * tmax) >> 1) {
+      delta = Math.floor(delta / (base - tmin));
+      k += base;
+    }
+    return k + Math.floor(((base - tmin + 1) * delta) / (delta + skew));
+  };
+  const digito = (c) => {
+    const codigo = c.charCodeAt(0);
+    if (codigo >= 48 && codigo <= 57) return codigo - 22; // 0-9 -> 26-35
+    if (codigo >= 65 && codigo <= 90) return codigo - 65;
+    if (codigo >= 97 && codigo <= 122) return codigo - 97;
+    return base;
+  };
+  const ultimoHifen = entrada.lastIndexOf("-");
+  const saida = [];
+  if (ultimoHifen > 0) {
+    for (const c of entrada.slice(0, ultimoHifen)) {
+      if (c.charCodeAt(0) >= 128) return null;
+      saida.push(c.codePointAt(0));
+    }
+  }
+  let indice = ultimoHifen > 0 ? ultimoHifen + 1 : 0;
+  let n = inicial, i = 0, vies = viesInicial;
+  while (indice < entrada.length) {
+    const iAntigo = i;
+    let peso = 1;
+    for (let k = base; ; k += base) {
+      if (indice >= entrada.length) return null;
+      const d = digito(entrada[indice]);
+      indice += 1;
+      if (d >= base) return null;
+      i += d * peso;
+      if (i > 0x7fffffff) return null;
+      const t = k <= vies ? tmin : (k >= vies + tmax ? tmax : k - vies);
+      if (d < t) break;
+      peso *= base - t;
+      if (peso > 0x7fffffff) return null;
+    }
+    const pontos = saida.length + 1;
+    vies = adaptar(i - iAntigo, pontos, iAntigo === 0);
+    if (Math.floor(i / pontos) > 0x10ffff - n) return null;
+    n += Math.floor(i / pontos);
+    i %= pontos;
+    if (n < 128 || (n >= 0xd800 && n <= 0xdfff)) return null;
+    saida.splice(i, 0, n);
+    i += 1;
+    if (saida.length > 63) return null;
+  }
+  // Sem nenhum não-ASCII não é IDN válido (xn--abc-): recusa.
+  if (!saida.some((cp) => cp >= 128)) return null;
+  return String.fromCodePoint.apply(null, saida);
+}
+function hostPunycodeTemInvisivel(host) {
+  const limpo = String(host || "").toLowerCase()
+    .replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (limpo.includes(":")) return false; // IPv6 não é punycode
+  for (const rotulo of limpo.split(".")) {
+    if (!rotulo.startsWith("xn--")) continue;
+    const decodificado = decodificarPunycode(rotulo);
+    if (decodificado === null ||
+        INVISIVEL_DECODIFICADO.test(decodificado) ||
+        temSeparadorDecodificado(decodificado)) return true;
+  }
+  return false;
+}
+// Validação de host ALINHADA ao editor (Editar_App.pyw,
+// _host_normalizado + host_https_valido), sobre o host CRU da
+// autoridade, antes de o parser do navegador normalizar/apagar:
+// invisível/ignorado (UTS46, Cf/Cc/Zs/Zl/Zp), private-use (Co),
+// espaço/controle, separador que só o NFKC vira ponto (․ ﹒ …),
+// percent (decodifica uma vez; % que sobra, %2e virando ponto
+// ou símbolo percent-codificado recusa) e punycode cujo
+// decodificado traz invisível/private-use/separador/fullwidth
+// (não faz round-trip IDNA) — tudo que o editor recusa, o app
+// recusa. IDN legítimo (acentos, fullwidth e separadores
+// 。．｡ literais) continua aceito, como no editor.
+const INVISIVEL_HOST = /[\p{Cf}\p{Cc}\p{Zs}\p{Zl}\p{Zp}\p{Co}]/u;
+function temInvisivelHost(texto) {
+  return IGNORADOS_UTS46.test(texto) || INVISIVEL_HOST.test(texto);
+}
+function dobrarHost(texto) {
+  // Dobra de caixa do UTS46 não-transicional: ß e ς ficam
+  // como estão (desvios preservados pelo navegador), Σ vira
+  // σ sempre (toLowerCase sozinho faria ς no fim da palavra,
+  // que o navegador não faz: ΟΔΟΣ -> οδοσ, não οδος).
+  return texto.replace(/Σ/g, "σ").toLowerCase();
+}
+function rotuloIdna(rotulo) {
+  // Rótulo como o navegador o codifica (UTS46
+  // não-transicional, igual ao editor): ASCII fica como
+  // está; não-ASCII vira xn-- pelo parser de URL. Símbolo ASCII
+  // no meio de rótulo unicode não some na codificação.
+  if (/^[\x00-\x7f]*$/.test(rotulo)) return rotulo;
+  if (/[^a-z0-9_-]/i.test(rotulo.replace(/[^\x00-\x7f]/g, ""))) {
+    return null;
+  }
+  try {
+    return new URL("https://" + rotulo + ".invalid")
+      .hostname.split(".")[0] || null;
+  } catch (_) {
+    return null;
+  }
+}
+function hostNormalizadoEditor(hostCru) {
+  // Espelho de _host_normalizado do editor; null = recusa.
+  let host = hostCru;
+  if (temInvisivelHost(host)) return null;
+  if (host.includes("%")) {
+    try {
+      host = decodeURIComponent(host);
+    } catch (_) {
+      return null;
+    }
+    if (host.includes("%") || temInvisivelHost(host)) return null;
+  }
+  for (let volta = 0; volta < 3; volta += 1) {
+    if (temInvisivelHost(host)) return null;
+    for (const c of host) {
+      if (c !== "." && c !== "\uff0e" &&
+          c.normalize("NFKC").includes(".")) return null;
+    }
+    host = dobrarHost(host.replace(/[\u3002\uff0e\uff61]/g, ".")
+      .normalize("NFKC"));
+    if (temInvisivelHost(host)) return null;
+    if (host.endsWith("..")) return null;
+    host = host.replace(/\.+$/, "");
+    const rotulos = host.split(".");
+    if (!rotulos.some((r) => r.startsWith("xn--"))) return host;
+    const partes = [];
+    for (const rotulo of rotulos) {
+      if (!rotulo.startsWith("xn--")) {
+        partes.push(rotulo);
+        continue;
+      }
+      if (rotulo.length > 63 ||
+          !/^[a-z0-9-]+$/.test(rotulo.slice(4))) return null;
+      const cru = decodificarPunycode(rotulo);
+      if (cru === null || temInvisivelHost(cru) ||
+          temSeparadorDecodificado(cru)) {
+        return null;
+      }
+      // Round-trip IDNA igual ao editor: decodificado que, ao
+      // renormalizar/recodificar, não volta ao mesmo xn--
+      // (fullwidth ａｂｃ, …, maiúscula acentuada, ẞ, Σ)
+      // recusa; ß/ς voltam ao mesmo xn-- (não-transicional)
+      // e aceitam, igual ao navegador e ao editor.
+      const renormalizado = dobrarHost(cru.normalize("NFKC"));
+      if (rotuloIdna(renormalizado) !== rotulo) return null;
+      partes.push(cru);
+    }
+    host = partes.join(".");
+  }
+  return null;
+}
+function hostEditorValido(hostCru) {
+  const host = hostNormalizadoEditor(hostCru);
+  if (!host || host.length > 253) return false;
+  // Local/privado sobre o host NORMALIZADO (fullwidth/percent/
+  // punycode decodificado de localhost cai aqui), rótulo vazio,
+  // TLD numérico e rótulo único também.
+  if (isPrivateHost(host)) return false;
+  const rotulos = host.split(".");
+  if (rotulos.length < 2) return false;
+  for (const rotulo of rotulos) {
+    if (!rotulo || rotulo.length > 63) return false;
+    const ascii = rotuloIdna(rotulo);
+    if (!ascii || ascii.length > 63 ||
+        !/^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$/.test(ascii)) {
+      return false;
+    }
+  }
+  return true;
+}
+function isPrivateHost(hostname) {
+  // URL.hostname mantém os colchetes do IPv6 ("[::1]"): tirar.
+  // Ignorados que tenham sobrevivido ao parser somem ANTES da
+  // conferência, para o disfarce cair na regra do host real.
+  const cru = String(hostname || "").toLowerCase()
+    .replace(/^\[|\]$/g, "");
+  // Rótulo vazio (ponto inicial ou "..", venha de separador
+  // Unicode ou %2E já normalizados pelo parser) recusa igual
+  // ao editor; ponto final único continua legítimo.
+  if (!cru.includes(":") && (cru.startsWith(".") ||
+      cru.includes(".."))) return true;
+  const host = cru
+    .replace(new RegExp(IGNORADOS_UTS46.source, "gu"), "")
+    .replace(/\.$/, "");
+  if (hostPunycodeTemInvisivel(host)) return true;
+  if (!host || host === "localhost" || host === "home.arpa" ||
+      host === "localdomain" ||
+      /\.(?:localhost|local|internal|home|lan|intranet|corp|localdomain|home\.arpa)$/
+        .test(host)) return true;
+  // IPv4 NÃO-GLOBAL pelos registros IANA special-purpose,
+  // igual ao editor (_ipv4_nao_global): "this network" 0/8,
+  // privado 10/8, 172.16/12, 192.168/16, compartilhado
+  // 100.64/10, loopback 127/8, link-local 169.254/16,
+  // IETF 192.0.0.0/24 (só .9/.10 anycast são globais),
+  // documentação 192.0.2/24, 198.51.100/24, 203.0.113/24,
+  // 6to4 relay deprecado 192.88.99/24 (incl. 6a44 .2),
+  // benchmarking 198.18.0.0/15 INTEIRO (198.18 e 198.19),
+  // multicast 224/4 e reservado/broadcast 240/4. Público
+  // legítimo vizinho (192.0.1.x, 198.51.0.x, 203.0.0.x,
+  // anycast AS112/AMT 192.31.196/24, 192.52.193/24,
+  // 192.175.48/24) continua aceito, como no editor.
+  const ipv4NaoGlobal = (a, b, c, d) =>
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 169 && b === 254) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 192 && b === 0 && c === 0 && d !== 9 && d !== 10) ||
+    (a === 192 && b === 0 && c === 2) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113);
+  const embutidoNaoGlobal = (hi, lo) =>
+    ipv4NaoGlobal(hi >> 8, hi & 255, lo >> 8, lo & 255);
+  if (host.includes(":")) { // IPv6: expande p/ 8 grupos e confere
+    const semZona = host.split("%")[0];
+    let grupos = null;
+    const pontilhado = semZona.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    let base = semZona;
+    let cauda = [];
+    if (pontilhado) {
+      base = pontilhado[1].replace(/:$/, "");
+      const o = pontilhado.slice(2).map(Number);
+      if (o.some((n) => n > 255)) return true;
+      cauda = [(o[0] << 8) | o[1], (o[2] << 8) | o[3]];
+      if (base === "" || base === ":") base = "::";
+    }
+    const lados = base.split("::");
+    if (lados.length > 2) return true;
+    const parte = (txt) => txt === "" ? [] :
+      txt.split(":").filter((g) => g !== "")
+        .map((g) => /^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN);
+    const esq = parte(lados[0]);
+    const dir = lados.length === 2 ? parte(lados[1]) : [];
+    if (esq.concat(dir, cauda).some((g) => Number.isNaN(g))) return true;
+    if (lados.length === 2) {
+      const faltam = 8 - esq.length - dir.length - cauda.length;
+      if (faltam < 1) return true;
+      grupos = esq.concat(new Array(faltam).fill(0), dir, cauda);
+    } else {
+      grupos = esq.concat(cauda);
+      if (grupos.length !== 8) return true;
+    }
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = grupos;
+    const zeros = (n) => grupos.slice(0, n).every((g) => g === 0);
+    // Zone-id ([fe80::1%25eth0], [2606:...%25eth0]) é nome
+    // de interface local, nunca endereço público: recusa
+    // qualquer % no IPv6, igual ao editor.
+    if (host.includes("%")) return true;
+    // NAT64 local-use 64:ff9b:1::/48 (RFC 6052): prefixo
+    // local, nunca endereço público da rádio — recusa o /48
+    // INTEIRO, mesmo com IPv4 público embutido (aqui o IPv4
+    // mora nos grupos 3-4, não nos últimos 32 bits; conferir
+    // só o subconjunto com grupos 3-5 zerados deixava
+    // 64:ff9b:1:7f00:1:: = 127.0.0.1 embutido passar).
+    if (g0 === 0x0064 && g1 === 0xff9b && g2 === 1) return true;
+    // IPv4 embutido NÃO-GLOBAL, em qualquer roupagem:
+    // mapeado ::ffff:a.b.c.d, traduzido ::ffff:0:a.b.c.d,
+    // compatível ::a.b.c.d (ex.: [::127.0.0.1] -> ::7f00:1;
+    // :: e ::1 caem aqui pelo 0.0.0.x embutido), NAT64
+    // bem-conhecido 64:ff9b::/96 (vale pelo IPv4 embutido:
+    // global aceita, não-global recusa), 6to4 2002::/16.
+    if (zeros(5) && g5 === 0xffff) return embutidoNaoGlobal(g6, g7);
+    if (zeros(4) && g4 === 0xffff && g5 === 0) {
+      return embutidoNaoGlobal(g6, g7);
+    }
+    if (zeros(6)) return embutidoNaoGlobal(g6, g7);
+    if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 &&
+        grupos.slice(3, 6).every((g) => g === 0)) {
+      return embutidoNaoGlobal(g6, g7);
+    }
+    if (g0 === 0x2002) return embutidoNaoGlobal(g1, g2);
+    // Teredo 2001:0000::/32: IPv4 do servidor em claro (grupos
+    // 2-3) e do cliente ofuscado por XOR (grupos 6-7). Qualquer
+    // leitura não-global (servidor, cliente XOR ou cliente em
+    // claro) recusa — alinhado ao editor, sem brecha de leitura.
+    if (g0 === 0x2001 && g1 === 0) {
+      return embutidoNaoGlobal(g2, g3) ||
+        embutidoNaoGlobal(g6 ^ 0xffff, g7 ^ 0xffff) ||
+        embutidoNaoGlobal(g6, g7);
+    }
+    // Fora do unicast global 2000::/3 não é endereço público
+    // de stream/site: discard 100::/64, dummy 100:0:0:1::/64,
+    // SRv6 5f00::/16, ULA fc00::/7, link-local fe80::/10,
+    // site-local antigo fec0::/10, multicast ff00::/8 e os
+    // blocos reservados pela IETF (4000::/3 etc.) recusam
+    // todos de uma vez, igual ao editor.
+    if (g0 < 0x2000 || g0 > 0x3fff) return true;
+    // Dentro do 2000::/3, os special-purpose não-globais:
+    // documentação 2001:db8::/32 e 3fff::/20 (RFC 9637) e o
+    // bloco IETF 2001::/23 INTEIRO (benchmarking 2001:2::/48,
+    // ORCHID antigo 2001:10::/28, ORCHIDv2 2001:20::/28 e
+    // DET 2001:30::/28 são identificadores/teste, não host
+    // de stream), fora só as exceções globais do registro:
+    // anycast 2001:1::1, 2001:1::2, 2001:1::3, AMT
+    // 2001:3::/32 e AS112 2001:4:112::/48.
+    if (g0 === 0x2001 && g1 === 0x0db8) return true;
+    if (g0 === 0x3fff && g1 < 0x1000) return true;
+    if (g0 === 0x2001 && g1 < 0x0200) {
+      const excecaoGlobal =
+        (g1 === 1 && grupos.slice(2, 7).every((g) => g === 0) &&
+          (g7 === 1 || g7 === 2 || g7 === 3)) ||
+        g1 === 3 || (g1 === 4 && g2 === 0x0112);
+      if (!excecaoGlobal) return true;
+    }
+    return false;
+  }
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    return ipv4NaoGlobal(Number(m[1]), Number(m[2]),
+      Number(m[3]), Number(m[4]));
+  }
+  // TLD numérico (exemplo.123, exemplo.0x7f): navegador
+  // trata como tentativa de IP e recusa; aqui também.
+  const tld = host.split(".").pop() || "";
+  if (/^(?:\d+|0x[0-9a-f]+)$/.test(tld)) return true;
+  // Rótulo único (sem ponto) é nome da rede local (intranet,
+  // servidor, roteador), nunca endereço público da rádio.
+  if (!host.includes(".")) return true;
+  return false;
+}
+function hostCruDaUrl(bruto) {
+  const m = String(bruto || "")
+    .match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i);
+  if (!m) return "";
+  let autoridade = m[1];
+  const arroba = autoridade.lastIndexOf("@");
+  if (arroba >= 0) autoridade = autoridade.slice(arroba + 1);
+  return autoridade.startsWith("[")
+    ? autoridade.slice(0, autoridade.indexOf("]") + 1)
+    : autoridade.split(":")[0];
+}
+function hostDaUrlValidoEditor(bruto) {
+  // Host cru da autoridade pela validação do editor; IPv6
+  // entre colchetes quem confere é isPrivateHost no parseado.
+  const hostCru = hostCruDaUrl(bruto);
+  if (!hostCru) return false;
+  return hostCru.startsWith("[") || hostEditorValido(hostCru);
+}
 function validHttpsUrl(value) {
   if (typeof value !== "string") return "";
+  const bruto = value.trim();
+  // Espaço/controle/aspas/<>`\\ em qualquer parte: o editor
+  // recusa e o parser apagaria/reescreveria em silêncio
+  // ("local<TAB>host" -> localhost). Sem "//" também recusa,
+  // igual ao editor (https:exemplo.com não é endereço salvo).
+  if (/[\u0000-\u0020\u007f"'<>`\\]/.test(bruto)) return "";
+  if (!hostDaUrlValidoEditor(bruto)) return "";
   try {
-    const parsed = new URL(value.trim());
+    const parsed = new URL(bruto);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password) return "";
+    if (parsed.port === "0") return ""; // editor: porta 1..65535
+    // Rede local/privada recusada em qualquer https (stream, música,
+    // redes, slide): o navegador do ouvinte não pode ser usado para
+    // sondar a rede local dele, e endereço local não toca p/ fora.
+    if (isPrivateHost(parsed.hostname)) return "";
     return parsed.href;
   } catch (_) {
     return "";
   }
 }
+// Link de slide: https:// ou tel: brasileiro de verdade.
+// Aceita tel:+55DDDnumero ou tel:DDDnumero: DDD válido,
+// celular com 9 dígitos começando em 9, fixo com 8 dígitos
+// começando em 2-5. Igual ao editor (telefone_br_valido).
+const DDDS_BR = new Set(("11 12 13 14 15 16 17 18 19 21 22 24 27 28 " +
+  "31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 " +
+  "61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 " +
+  "86 87 88 89 91 92 93 94 95 96 97 98 99").split(" "));
+function telefoneBrValido(value) {
+  const m = /^tel:(\+55)?(\d{2})(\d{8,9})$/.exec(
+    typeof value === "string" ? value.trim() : "");
+  if (!m || !DDDS_BR.has(m[2])) return "";
+  const numero = m[3];
+  const ok = numero.length === 9 ? numero[0] === "9"
+    : numero[0] >= "2" && numero[0] <= "5";
+  return ok ? "tel:+55" + m[2] + numero : "";
+}
+function formatarTelefoneBr(link) {
+  const m = /^tel:\+55(\d{2})(\d{4,5})(\d{4})$/.exec(link || "");
+  return m ? "(" + m[1] + ") " + m[2] + "-" + m[3] : "";
+}
+function validSlideLink(value) {
+  const v = typeof value === "string" ? value.trim() : "";
+  if (v.startsWith("tel:")) return telefoneBrValido(v);
+  return validHttpsUrl(v);
+}
 // Teto por campo: nome/slogan 120, título de slide 120, texto de
 // slide 240 de verdade, URL do stream 2048 (link longo não corta).
 function cfgText(value, max) {
   const teto = (typeof max === "number" && max > 0) ? max : 120;
-  return typeof value === "string" ? value.trim().slice(0, teto) : "";
+  if (typeof value !== "string") return "";
+  // Controle e bidi (U+202A-E, U+2066-9) plantados somem: nome ou
+  // slide não pode inverter/esconder texto na tela do ouvinte.
+  const limpo = value.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+    .trim();
+  // Corte por code points: emoji no limite não vira surrogate partido.
+  return Array.from(limpo).slice(0, teto).join("");
 }
 
 // ---------- Cores: só pelo editor/config ----------
@@ -31,45 +515,532 @@ const COLOR_MAP = {
   destaque: "--gold",
   destaque2: "--gold2",
   texto: "--text",
-  textoSuave: "--muted",
-  cartao: "--card" // só o retângulo do app; vazio = transparente
+  textoSuave: "--muted"
 };
 function validColor(value) {
   const v = typeof value === "string" ? value.trim().toLowerCase() : "";
   return /^#[0-9a-f]{6}$/.test(v) ? v : "";
 }
+const _luminanciaCache = new Map();
+function corLuminancia(hex) {
+  // Cache: a correção de cores testa muitas misturas e os
+  // fundos compostos se repetem entre tentativas.
+  const guardada = _luminanciaCache.get(hex);
+  if (guardada !== undefined) return guardada;
+  const n = parseInt(hex.slice(1), 16);
+  const canal = (v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92
+      : Math.pow((x + 0.055) / 1.055, 2.4);
+  };
+  const lum = 0.2126 * canal(n >> 16) +
+    0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255);
+  if (_luminanciaCache.size < 4096) _luminanciaCache.set(hex, lum);
+  return lum;
+}
+function contraste(a, b) {
+  const la = corLuminancia(a), lb = corLuminancia(b);
+  return la >= lb ? (la + 0.05) / (lb + 0.05)
+    : (lb + 0.05) / (la + 0.05);
+}
 (function applyRadioColors() {
-  const fundoValido = validColor(cfg.cores && cfg.cores.fundo);
+  const candidatos = {};
   Object.keys(COLOR_MAP).forEach((key) => {
-    const value = validColor(cfg.cores && cfg.cores[key]);
+    candidatos[key] = validColor(cfg.cores && cfg.cores[key]);
+  });
+  // Padrões reais do CSS desta rádio (fundo/texto diferem por rádio).
+  let padrao = {};
+  try {
+    const cs = getComputedStyle(document.documentElement);
+    Object.keys(COLOR_MAP).forEach((key) => {
+      padrao[key] = validColor(cs.getPropertyValue(COLOR_MAP[key]));
+    });
+  } catch (_) { padrao = {}; }
+  const efetiva = (key) => candidatos[key] || padrao[key] || "";
+  // Cache de misturas: a correção testa centenas de
+  // percentuais e os compostos (radial/cartão/superfície)
+  // se repetem entre tentativas — sem cache, conjunto
+  // inviável travava a abertura por 0,4-0,8s.
+  const _misturaCache = new Map();
+  const misturar = (cor, alvo, fracao) => {
+    const chave = cor + "|" + alvo + "|" + fracao;
+    const guardada = _misturaCache.get(chave);
+    if (guardada !== undefined) return guardada;
+    const a = parseInt(cor.slice(1), 16);
+    const b = parseInt(alvo.slice(1), 16);
+    const canal = (desloc) => {
+      const x = (a >> desloc) & 255, y = (b >> desloc) & 255;
+      return Math.round(x + (y - x) * fracao);
+    };
+    const resultado = "#" +
+      ((canal(16) << 16) | (canal(8) << 8) | canal(0))
+        .toString(16).padStart(6, "0");
+    if (_misturaCache.size < 8192) _misturaCache.set(chave, resultado);
+    return resultado;
+  };
+  // PIOR PONTO da tela, não só o fundo chapado: o texto mora no
+  // card (texto a 7% sobre o fundo) e o topo tem o radial do
+  // destaque a 28% sobre o degradê. Fundo branco + texto preto
+  // com suave/destaque aprovados no fundo chapado caíam para
+  // ~3,05:1 e ~1,98:1 no card+radial. Toda validação/correção
+  // abaixo confere os 4 fundos compostos dos dois extremos do
+  // degradê: chapado, radial, card e card sobre radial.
+  const _fundosCache = new Map();
+  const fundosPior = (ctx) => {
+    const chave = ctx.fundo + "|" + ctx.fundo2 + "|" +
+      ctx.texto + "|" + ctx.destaque;
+    const guardados = _fundosCache.get(chave);
+    if (guardados) return guardados;
+    const fundos = [];
+    [ctx.fundo, ctx.fundo2].filter(Boolean).forEach((fundo) => {
+      const radial = ctx.destaque ? misturar(fundo, ctx.destaque, 0.28) : fundo;
+      const compostos = [fundo, radial];
+      if (ctx.texto) {
+        compostos.push(misturar(fundo, ctx.texto, 0.07));
+        compostos.push(misturar(radial, ctx.texto, 0.07));
+      }
+      // Superfícies derivadas do texto (now-playing 8%,
+      // botões/ícone/select 9% de var(--text)) moram SOBRE
+      // card/radial: aproximam o fundo do texto nos dois
+      // temas. Entram compostas sobre cada fundo acima.
+      const tintaSuperficie = ctx.texto || "#ffffff";
+      compostos.forEach((composto) => {
+        fundos.push(composto);
+        fundos.push(misturar(composto, tintaSuperficie, 0.08));
+        fundos.push(misturar(composto, tintaSuperficie, 0.09));
+      });
+    });
+    const unicos = Array.from(new Set(fundos));
+    if (_fundosCache.size < 2048) _fundosCache.set(chave, unicos);
+    return unicos;
+  };
+  const contexto = (extra) => Object.assign({
+    fundo: efetiva("fundo"), fundo2: efetiva("fundo2"),
+    texto: efetiva("texto"), destaque: efetiva("destaque")
+  }, extra || {});
+  // Mesmo conjunto de fundos do fundosPior, conferido do
+  // composto mais provável de reprovar (superfície 9% sobre
+  // cartão sobre radial) para trás, gerando cada fundo só
+  // quando precisa e parando no primeiro que reprova —
+  // mesmo booleano de conferir a lista inteira (é a ordem
+  // que a simulação do editor já usava), sem montar 24
+  // misturas por tentativa. Hex final não muda: só a ordem
+  // e o custo da conferência.
+  const _legivelCache = new Map();
+  const legivelPior = (cor, minimo, ctx) => {
+    if (!cor) return false;
+    const c = ctx || contexto();
+    // Memoização do booleano puro (cor, mínimo, contexto):
+    // as voltas de correção e o conjuntoOk repetem a mesma
+    // conferência muitas vezes no conjunto inviável.
+    const chave = cor + "|" + minimo + "|" + c.fundo + "|" +
+      c.fundo2 + "|" + c.texto + "|" + c.destaque;
+    const guardado = _legivelCache.get(chave);
+    if (guardado !== undefined) return guardado;
+    const tinta = c.texto || "#ffffff";
+    const lumCor = corLuminancia(cor);
+    let resultado = true;
+    externo:
+    for (const fundo of [c.fundo, c.fundo2]) {
+      if (!fundo) continue;
+      const radial = c.destaque
+        ? misturar(fundo, c.destaque, 0.28) : fundo;
+      const compostos = [];
+      if (c.texto) compostos.push(misturar(radial, c.texto, 0.07));
+      compostos.push(radial);
+      if (c.texto) compostos.push(misturar(fundo, c.texto, 0.07));
+      compostos.push(fundo);
+      for (const composto of compostos) {
+        for (const alfa of [0.09, 0.08, 0]) {
+          const candidato = alfa
+            ? misturar(composto, tinta, alfa) : composto;
+          const lumFundo = corLuminancia(candidato);
+          const razao = lumCor >= lumFundo
+            ? (lumCor + 0.05) / (lumFundo + 0.05)
+            : (lumFundo + 0.05) / (lumCor + 0.05);
+          if (razao < minimo) { resultado = false; break externo; }
+        }
+      }
+    }
+    if (_legivelCache.size < 8192) _legivelCache.set(chave, resultado);
+    return resultado;
+  };
+  const legivelPlano = (cor, minimo, ctx) => {
+    const c = ctx || contexto();
+    return Boolean(cor) && [c.fundo, c.fundo2].filter(Boolean)
+      .every((fundo) => contraste(cor, fundo) >= minimo);
+  };
+  // Mistura em direção ao alvo até ler no pior ponto. O ctx da
+  // tentativa reflete a cor nova onde ela mesma compõe o fundo
+  // (texto no card, destaque no radial), senão a conta mente.
+  const ajustar = (cor, alvo, minimo, ctxDe) => {
+    if (!cor || !alvo) return "";
+    if (legivelPior(cor, minimo, ctxDe(cor))) return cor;
+    // Busca binária do menor percentual: misturar em direção
+    // ao alvo afasta a luminância monotonicamente e o trecho
+    // legível é o final do caminho (conferido em grade); sem
+    // o alvo legível, nenhum percentual intermediário salva.
+    const fim = misturar(cor, alvo, 1);
+    if (!legivelPior(fim, minimo, ctxDe(fim))) return "";
+    let lo = 1, hi = 100;
+    while (lo < hi) {
+      const meio = (lo + hi) >> 1;
+      const tentativa = misturar(cor, alvo, meio / 100);
+      if (legivelPior(tentativa, minimo, ctxDe(tentativa))) {
+        hi = meio;
+      } else {
+        lo = meio + 1;
+      }
+    }
+    return misturar(cor, alvo, lo / 100);
+  };
+  const aplicarTintaEErro = (erroPior) => {
+    // Ícone/texto/spinner sobre o botão de destaque: tinta clara
+    // se o destaque efetivo for escuro, escura se for claro. O
+    // spinner usa a mesma tinta (--gold-ink), nunca cor fixa.
+    const destaque = efetiva("destaque");
+    if (destaque) {
+      // Destaque como TEXTO PEQUENO (rótulo "Tocando agora",
+      // separador, hora/título se o dono encolher a fonte):
+      // 4,5:1 no pior ponto via --gold-text derivado do
+      // destaque (mistura em direção ao texto até ler; o
+      // radial continua o destaque original, por isso o
+      // contexto não troca o destaque). Destaque do botão/
+      // foco/radial segue 3:1 — forçar 4,5 nele inteiro
+      // branqueava a paleta entregue (radial dele mesmo).
+      const alvoTexto = efetiva("texto") ||
+        (legivelPior("#ffffff", 4.5) ? "#ffffff" : "#000000");
+      const goldTexto = ajustar(destaque, alvoTexto, 4.5,
+        () => contexto()) || alvoTexto;
+      document.documentElement.style.setProperty(
+        "--gold-text", goldTexto);
+      const d2 = efetiva("destaque2") || destaque;
+      const pior = (tinta) => Math.min(contraste(destaque, tinta),
+        contraste(d2, tinta));
+      document.documentElement.style.setProperty("--gold-ink",
+        ["#ffffff", "#231a02", "#000000"].reduce((a, b) =>
+          pior(b) > pior(a) ? b : a));
+    }
+    // Cor de erro acompanha o conjunto: o #fecaca fixo lia
+    // 1,45:1 sobre fundo branco. Escolhe o vermelho mais claro
+    // que lê 4,5:1 (no tema escuro padrão continua o #fecaca);
+    // sem vermelho bastante, mistura em direção ao texto.
+    const textoEfetivo = efetiva("texto");
+    if (efetiva("fundo") && textoEfetivo) {
+      const vermelhos = ["#fecaca", "#fca5a5", "#f87171", "#ef4444",
+        "#dc2626", "#b91c1c", "#991b1b", "#7f1d1d", "#450a0a"];
+      const legivelErro = erroPior
+        ? (cor) => legivelPior(cor, 4.5)
+        : (cor) => legivelPlano(cor, 4.5);
+      let erro = vermelhos.find(legivelErro);
+      if (!erro) {
+        const fundos = erroPior ? fundosPior(contexto())
+          : [efetiva("fundo"), efetiva("fundo2")].filter(Boolean);
+        const melhor = vermelhos.reduce((a, b) =>
+          (Math.min(...fundos.map((f) => contraste(b, f))) >
+           Math.min(...fundos.map((f) => contraste(a, f))) ? b : a));
+        erro = ajustar(melhor, textoEfetivo, 4.5,
+          () => contexto()) || textoEfetivo;
+        if (!erroPior && !legivelPlano(erro, 4.5)) {
+          // Tema padrão: erro continua o de sempre se a mistura
+          // pelo pior ponto não for o critério (ver abaixo).
+          erro = vermelhos.find((cor) => legivelPlano(cor, 4.5)) || erro;
+        }
+      }
+      document.documentElement.style.setProperty("--erro", erro);
+    }
+  };
+  // Sem cor nenhuma no config, o tema padrão do CSS fica
+  // INTACTO (nem suave/erro padrão são "corrigidos"): a conta
+  // do pior ponto vale para conjunto que o dono mexeu.
+  if (!Object.values(candidatos).some(Boolean)) {
+    aplicarTintaEErro(true);
+    return;
+  }
+  // Só um fundo escolhido e o outro é o padrão oposto (ex.: só
+  // fundo branco, fundo2 azul-escuro): nenhum texto lê 4,5:1
+  // nos dois e o tema era descartado em silêncio. Corrige o
+  // conjunto: o fundo não escolhido acompanha o escolhido
+  // (degradê chapado) e texto/suave/destaque derivam dele.
+  const parInviavel = (f1, f2) => {
+    if (!f1 || !f2) return false;
+    const lo = Math.min(corLuminancia(f1), corLuminancia(f2));
+    const hi = Math.max(corLuminancia(f1), corLuminancia(f2));
+    const escuro = (lo + 0.05) / 4.5 - 0.05 >= 0;
+    const claro = 4.5 * (hi + 0.05) - 0.05 <= 1;
+    const meio = 4.5 * (lo + 0.05) - 0.05 <= (hi + 0.05) / 4.5 - 0.05;
+    return !escuro && !claro && !meio;
+  };
+  if (Boolean(candidatos.fundo) !== Boolean(candidatos.fundo2) &&
+      parInviavel(efetiva("fundo"), efetiva("fundo2"))) {
+    if (candidatos.fundo) candidatos.fundo2 = candidatos.fundo;
+    else candidatos.fundo = candidatos.fundo2;
+  }
+  // Os dois fundos escolhidos se contradizem (nenhum texto lê
+  // nos dois, ex.: preto + branco): NÃO caem para o padrão.
+  // A garantia do conjunto no fim move os fundos o mínimo
+  // necessário a partir deste conjunto original do dono.
+  const conjuntoOriginal = Object.assign({}, candidatos);
+  // Texto é a âncora (4,5:1 no pior ponto). Quem não lê é
+  // corrigido em direção ao extremo que mais lê nos fundos
+  // (preto em fundo claro, branco em fundo escuro), não
+  // descartado: fundo claro com texto padrão branco vira texto
+  // escuro e o tema claro do dono permanece.
+  const garantirTexto = () => {
+    const texto = efetiva("texto");
+    if (!texto) return true;
+    if (legivelPior(texto, 4.5, contexto({ texto }))) return true;
+    const fundos = [efetiva("fundo"), efetiva("fundo2")].filter(Boolean);
+    const piorPlano = (cor) => Math.min(...fundos.map((f) => contraste(cor, f)));
+    const extremo = piorPlano("#000000") >= piorPlano("#ffffff")
+      ? "#000000" : "#ffffff";
+    const corrigido = ajustar(texto, extremo, 4.5,
+      (tentativa) => contexto({ texto: tentativa }));
+    if (corrigido) {
+      if (corrigido !== candidatos.texto) candidatos.texto = corrigido;
+      return true;
+    }
+    // Radial do destaque derrubando o texto (ex.: só
+    // destaque:#ffffff sem fundos no config clareia o pior
+    // ponto e texto/suave/erro caíam p/ ~4,28/4,09:1; destaque
+    // escuro com texto escuro faz o simétrico): afasta o
+    // destaque do texto o mínimo necessário (tom preservado,
+    // nos dois sentidos, mesmo se o destaque for o padrão)
+    // até o texto ler 4,5:1 no pior ponto — fundo e texto do
+    // dono não mudam nesta etapa.
+    const destaqueAtual = efetiva("destaque");
+    if (destaqueAtual) {
+      const longeDoTexto = extremo === "#000000"
+        ? "#ffffff" : "#000000";
+      const fim = misturar(destaqueAtual, longeDoTexto, 1);
+      if (legivelPior(texto, 4.5,
+          contexto({ texto, destaque: fim }))) {
+        let lo = 1, hi = 100;
+        while (lo < hi) {
+          const meio = (lo + hi) >> 1;
+          const tentativa = misturar(destaqueAtual, longeDoTexto,
+            meio / 100);
+          if (legivelPior(texto, 4.5,
+              contexto({ texto, destaque: tentativa }))) {
+            hi = meio;
+          } else {
+            lo = meio + 1;
+          }
+        }
+        candidatos.destaque = misturar(destaqueAtual, longeDoTexto,
+          lo / 100);
+        return true;
+      }
+    }
+    // Nenhum ajuste de texto/destaque salva: quem move o
+    // fundo é a garantia do conjunto no fim, a partir do
+    // conjunto original (mínimo necessário, config parcial
+    // ou cheia) — aqui nada é descartado nem resetado.
+    return false;
+  };
+  garantirTexto();
+  // Suave (4,5:1) e destaque (3:1, botão/foco/radial) no
+  // pior ponto: o destaque como texto pequeno (rótulo
+  // "Tocando agora", separador, título de slide) lê 4,5:1
+  // pelo --gold-text derivado em aplicarTintaEErro, sem
+  // branquear a paleta; tinta do botão continua 3:1.
+  // Cor do dono que já lê fica intacta; a que não lê (ou o
+  // padrão que ficou ilegível no fundo novo) mistura em
+  // direção ao texto âncora até ler. Destaque mexe no radial
+  // e texto mexe no card, então repete a volta
+  // até o conjunto inteiro fechar no pior ponto.
+  const corrigirSuaveDestaque = () => {
+    for (let volta = 0; volta < 4; volta += 1) {
+      let mudou = false;
+      const textoEfetivo = efetiva("texto");
+      if (textoEfetivo && efetiva("destaque") &&
+          !legivelPior(efetiva("destaque"), 3,
+            contexto({ destaque: efetiva("destaque") }))) {
+        const novo = ajustar(efetiva("destaque"), textoEfetivo, 3,
+          (tentativa) => contexto({ destaque: tentativa }));
+        // Conjunto, não descarte: em fundo claro, escurecer o
+        // destaque p/ 3:1 escurece o radial e derruba o texto
+        // corrigido "na risca" — descartar o novo deixava o
+        // destaque a ~1:1. Aplica e regarante o texto (ele
+        // escurece mais um pouco, ou o fundo cede no limite).
+        if (novo) {
+          candidatos.destaque = novo;
+          mudou = true;
+          if (!legivelPior(textoEfetivo, 4.5,
+              contexto({ texto: textoEfetivo, destaque: novo }))) {
+            garantirTexto();
+          }
+        } else if (!novo) {
+          candidatos.destaque = textoEfetivo;
+          mudou = true;
+        }
+      }
+      if (textoEfetivo && efetiva("textoSuave") &&
+          !legivelPior(efetiva("textoSuave"), 4.5)) {
+        const novo = ajustar(efetiva("textoSuave"), textoEfetivo, 4.5,
+          () => contexto());
+        candidatos.textoSuave = novo || textoEfetivo;
+        mudou = true;
+      }
+      if (textoEfetivo &&
+          !legivelPior(textoEfetivo, 4.5, contexto({ texto: textoEfetivo }))) {
+        garantirTexto();
+        mudou = true;
+      }
+      if (!mudou) break;
+    }
+    // Última palavra é do texto (4,5:1 no pior ponto): se a
+    // volta acima mexeu no destaque, limita de novo se preciso.
+    garantirTexto();
+  };
+  corrigirSuaveDestaque();
+  // Garantia do CONJUNTO: se texto/suave/destaque ainda não
+  // fecham juntos no pior ponto (nenhum ajuste de texto/
+  // destaque/suave salvou — ex.: fundos em lados opostos com
+  // radial/superfícies compostos, em config parcial ou cheia),
+  // move fundo/fundo2 o mínimo necessário (menor percentual,
+  // direção que fechar primeiro) e recorrigue o resto sobre o
+  // fundo novo, até texto/suave >=4,5:1 e destaque >=3:1
+  // (texto pequeno do destaque: --gold-text 4,5:1 derivado).
+  // O erro deriva do texto depois, então
+  // fecha junto. Conjunto
+  // que já fecha (paleta entregue, exemplos do manual) não é
+  // tocado: nenhum ajuste.
+  const conjuntoOk = () => {
+    const t = efetiva("texto"), sv = efetiva("textoSuave");
+    const d = efetiva("destaque");
+    return (!t || legivelPior(t, 4.5, contexto({ texto: t }))) &&
+      (!sv || legivelPior(sv, 4.5)) &&
+      (!d || legivelPior(d, 3, contexto({ destaque: d })));
+  };
+  if (!conjuntoOk()) {
+    const base = conjuntoOriginal;
+    const f1 = base.fundo || padrao.fundo || "";
+    const f2 = base.fundo2 || padrao.fundo2 || "";
+    const textoBase = base.texto || padrao.texto || "#ffffff";
+    const direcoes = corLuminancia(textoBase) >= 0.18
+      ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"];
+    // Busca BINÁRIA do menor percentual por direção, em vez
+    // de varrer 1..100 nas duas (até 200 conjuntos inteiros
+    // recalculados travando a abertura): cada direção é
+    // testada em 100% e, fechando lá, a busca mantém o
+    // invariante "hi fecha" até o menor percentual que
+    // fecha — no máximo 8 conjuntos por direção, com os
+    // mesmos mínimos garantidos pelo conjuntoOk final.
+    // Vence o menor percentual; empate fica com a primeira
+    // direção, como na varredura antiga. A simulação do
+    // editor faz exatamente esta busca, na mesma ordem,
+    // para o hex final ser o mesmo.
+    const tentar = (pct, direcao) => {
+      Object.assign(candidatos, base);
+      if (f1) candidatos.fundo = misturar(f1, direcao, pct / 100);
+      if (f2) candidatos.fundo2 = misturar(f2, direcao, pct / 100);
+      garantirTexto();
+      corrigirSuaveDestaque();
+      return conjuntoOk();
+    };
+    const buscar = (direcao, teto) => {
+      // teto: percentual que a outra direção já fechou; só
+      // interessa fechar com MENOS (empate fica com a
+      // primeira), então a busca para em teto - 1.
+      const hiMax = teto ? teto - 1 : 100;
+      if (hiMax < 1 || !tentar(hiMax, direcao)) return 0;
+      let lo = 1, hi = hiMax;
+      while (lo < hi) {
+        const meio = (lo + hi) >> 1;
+        if (tentar(meio, direcao)) hi = meio;
+        else lo = meio + 1;
+      }
+      return lo;
+    };
+    let fechou = false;
+    let melhorPct = 0, melhorDirecao = "";
+    for (const direcao of direcoes) {
+      const pct = buscar(direcao, melhorPct);
+      if (pct && (!melhorPct || pct < melhorPct)) {
+        melhorPct = pct;
+        melhorDirecao = direcao;
+        if (pct === 1) break; // ninguém fecha com menos
+      }
+    }
+    if (melhorPct) {
+      // Reexecuta o vencedor para deixar candidatos no
+      // estado dele (a busca da outra direção mexeu depois).
+      fechou = tentar(melhorPct, melhorDirecao);
+    }
+    if (!fechou) {
+      // Último recurso (sem fundo/padrão utilizável): conjunto
+      // padrão do CSS, nunca tela ilegível.
+      Object.assign(candidatos, base);
+      candidatos.fundo = "";
+      candidatos.fundo2 = "";
+      candidatos.texto = "";
+      candidatos.textoSuave = "";
+      candidatos.destaque = "";
+      garantirTexto();
+      corrigirSuaveDestaque();
+    }
+  }
+  // destaque2 é a outra ponta do degradê do play: a tinta
+  // (ícone do botão, não texto pequeno) precisa de 3:1 nas
+  // DUAS pontas, senão metade do botão fica
+  // ilegível. Sem tinta que sirva, destaque2 volta ao padrão
+  // (se ele resolve) ou iguala o destaque já corrigido.
+  const d1Final = efetiva("destaque");
+  const d2Final = efetiva("destaque2");
+  if (d1Final && d2Final) {
+    const tintaOkCom = (d2) => ["#ffffff", "#231a02", "#000000"].some((tinta) =>
+      contraste(d1Final, tinta) >= 3 && contraste(d2, tinta) >= 3);
+    if (!tintaOkCom(d2Final)) {
+      candidatos.destaque2 = (candidatos.destaque2 && padrao.destaque2 &&
+        tintaOkCom(padrao.destaque2)) ? "" : d1Final;
+    }
+  }
+  Object.keys(COLOR_MAP).forEach((key) => {
+    const value = candidatos[key];
     if (!value) return;
-    // Guarda de contraste: texto igual ao fundo deixaria a tela
-    // invisível — ignora e vale o padrão legível.
-    if ((key === "texto" || key === "textoSuave") && fundoValido && value === fundoValido) return;
     document.documentElement.style.setProperty(COLOR_MAP[key], value);
     if (key === "fundo") {
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", value);
     }
   });
+  aplicarTintaEErro(true);
 })();
 
 // ---------- Textos e tamanhos da tela (editor/config) ----------
 // Texto plantado/inválido (não-texto, vazio, gigante, controle)
 // volta ao padrão; tudo entra por textContent, nunca como HTML.
-// {nome}, {slogan}, {minutos}, {segundos}, {link} e {imagem}
+// {nome}, {slogan}, {link} e {imagem}
 // são trocados na hora de mostrar.
 const TEXTOS_PADRAO = {
-  tocandoAgora: "Tocando agora",
-  statusParado: "Toque em ▶ para ouvir",
-  statusTocando: "Você está ouvindo {nome} ao vivo.",
-  statusConectando: "Conectando à rádio…",
-  statusReconectando: "Reconectando…",
-  statusCarregando: "Carregando o áudio…",
-  statusPausado: "Pausado. Toque em ▶ para ouvir de novo.",
-  statusErroConexao: "Não consegui conectar ao stream. Confira se a rádio está no ar e toque para tentar de novo.",
-  statusDesligado: "Desligado pelo temporizador. Toque em ▶ para ouvir de novo.",
-  statusVaiDesligar: "A rádio vai desligar sozinha em {minutos} minutos.",
+  playerOficialBotao: "Ouvir no player oficial",
+  playerOficialAviso: "O player oficial precisa de internet e não carregou aqui. Toque no botão abaixo para ouvir no player oficial da rádio.",
+  botaoProgramacao: "Programação",
+  aSeguir: "A seguir",
+  aSeguirAmanha: "A seguir (amanhã)",
+  programacaoSemGrade: "A grade deste dia ainda não foi cadastrada. A rádio segue no ar.",
+  programacaoVazia: "Sem programas cadastrados para este dia.",
+  programacaoErro: "Não foi possível carregar. Abra o app pelo endereço publicado na internet e confira a internet.",
+  noArAgora: "No ar agora",
+  participeBotao: "Participe",
+  participeTitulo: "Participe",
+  participeFechar: "Fechar",
+  participeAviso: "Cada opção abre o WhatsApp com a mensagem pronta.",
+  partOracao: "Pedido de oração",
+  partOracaoSub: "Queremos orar por você",
+  partOracaoMsg: "Olá, {nome}! Quero fazer um pedido de oração:",
+  partTestemunho: "Meu testemunho",
+  partTestemunhoSub: "Conte o que Deus fez",
+  partTestemunhoMsg: "Olá, {nome}! Quero contar meu testemunho:",
+  partAudio: "Mandar um áudio",
+  partAudioSub: "Grave no WhatsApp",
+  partAudioMsg: "Olá, {nome}! Vou mandar um áudio para a rádio.",
+  partMusica: "Pedir música",
+  partMusicaSub: "Escolha seu louvor",
+  partVoto: "Votar no louvor",
+  partVotoSub: "O destaque da semana",
+  partVotoMsg: "Olá, {nome}! Meu voto para o louvor da semana é:",
   statusInstalado: "Aplicativo instalado. Bom som!",
   botaoInstalar: "📲 Instalar o app",
   botaoInstalado: "✅ Aplicativo instalado",
@@ -78,10 +1049,6 @@ const TEXTOS_PADRAO = {
   botaoPedirMusica: "Pedir música no WhatsApp",
   pausarSlides: "Pausar slides",
   retomarSlides: "Retomar slides",
-  desligarNao: "Desligar: não",
-  desligar15: "Desligar: 15 min",
-  desligar30: "Desligar: 30 min",
-  desligar60: "Desligar: 1 hora",
   instalarArquivo: "Para instalar, primeiro publique a página no GitHub Pages e abra o endereço https:// no celular. Abrindo o arquivo solto, o navegador não instala.",
   instalarIos: "No iPhone/iPad: toque em Compartilhar no navegador e depois em “Adicionar à Tela de Início”.",
   instalarAndroid: "No Android: abra o menu ⋮ do Chrome e toque em “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, feche e abra o link de novo depois de alguns segundos.",
@@ -89,30 +1056,18 @@ const TEXTOS_PADRAO = {
   jaInstalado: "O aplicativo já está instalado neste aparelho.",
   linkCopiado: "Link copiado. É só colar onde quiser compartilhar.",
   compartilharTexto: "Ouça {nome} ao vivo: {slogan}",
-  erroStreamSemLink: "Falta configurar o link do stream no arquivo config.js.",
-  erroStreamInvalido: "O link do stream no config.js não é um endereço válido.",
-  erroStreamSenha: "O link do stream não pode conter senha. Cole só o endereço de escuta.",
-  erroStreamProtocolo: "O link do stream precisa começar com https://.",
-  erroStreamHttp: "O stream está em http:// e o navegador bloqueia. É preciso um link https://.",
-  statusSinalInstavel: "Sinal instável, aguardando o áudio…",
-  statusTransmissaoEncerrou: "A transmissão encerrou a conexão.",
-  statusNaoConectou: "Não consegui conectar.",
-  statusAudioTravou: "O áudio travou. Reconectando…",
-  statusSinalTravou: "O sinal travou. Reconectando…",
-  statusNovaTentativa: "Nova tentativa em {segundos}s…",
   copiarReserva: "Copie o endereço da barra do navegador: {link}",
   copiarSemLink: "Publique a página no GitHub Pages para ter um link para compartilhar.",
   pedirMusicaTexto: "Olá, {nome}! Quero pedir uma música:",
   slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
   slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
-  slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
-  toqueParaOuvir: "▶ Toque para ouvir"
+  slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js."
 };
 const TEXTOS_MAX = 300;
 function textoTela(chave, vars) {
   const bruto = cfg.textos && cfg.textos[chave];
   let valor = (typeof bruto === "string" && bruto.trim() &&
-    bruto.length <= TEXTOS_MAX && !/[\u0000-\u001f\u007f]/.test(bruto))
+    bruto.length <= TEXTOS_MAX && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(bruto))
     ? bruto.trim() : TEXTOS_PADRAO[chave];
   const dados = Object.assign({
     nome: cfgText(cfg.nome) || "a rádio",
@@ -128,7 +1083,6 @@ const TAMANHOS = {
   dataTemp: ["--fs-data-temp", 14, 10, 20, "px"],
   tituloSlide: ["--fs-titulo-slide", 20, 12, 34, "px"],
   textoSlide: ["--fs-texto-slide", 15, 10, 24, "px"],
-  musica: ["--fs-musica", 16, 11, 26, "px"],
   status: ["--fs-status", 14, 10, 22, "px"],
   botoes: ["--fs-botoes", 13, 10, 20, "px"],
   logoAltura: ["--logo-max", 18, 8, 30, "dvh"]
@@ -146,65 +1100,28 @@ const TAMANHOS = {
   });
 })();
 
-const audio = $("audio");
-const playBtn = $("playBtn");
-const playIcon = $("playIcon");
-const pauseIcon = $("pauseIcon");
-const spinner = $("spinner");
 const statusEl = $("status");
-const volume = $("volume");
-const volumeRow = $("volumeRow");
-const muteBtn = $("muteBtn");
-const soundIcon = $("soundIcon");
-const muteIcon = $("muteIcon");
-const sleepTimer = $("sleepTimer");
 const installBtn = $("installBtn");
 const installHelp = $("installHelp");
 const shareBtn = $("shareBtn");
 const copyBtn = $("copyBtn");
 const whatsBtn = $("whatsBtn");
-const nowTitle = $("nowTitle");
-const autoplayOverlay = $("autoplayOverlay");
-const autoplayMainBtn = $("autoplayMainBtn");
-const autoplayCloseBtn = $("autoplayCloseBtn");
 
 // Textos visíveis vindos do editor/config (com padrão seguro).
 (function applyTextos() {
   const porId = {
-    nowLabel: "tocandoAgora", installBtn: "botaoInstalar",
+    installBtn: "botaoInstalar",
     shareBtn: "botaoCompartilhar", copyBtn: "botaoCopiar",
     whatsBtn: "botaoPedirMusica", slidesPause: "pausarSlides",
-    autoplayOverlayText: "toqueParaOuvir",
-    status: "statusParado"
+    casterFallback: "playerOficialBotao"
   };
   Object.keys(porId).forEach((id) => {
     const el = $(id);
     if (el) el.textContent = textoTela(porId[id]);
   });
-  const opcoes = { "0": "desligarNao", "15": "desligar15",
-                   "30": "desligar30", "60": "desligar60" };
-  Array.from(sleepTimer.options).forEach((op) => {
-    if (opcoes[op.value]) op.textContent = textoTela(opcoes[op.value]);
-  });
-  $("nowPlaying").setAttribute("aria-label", textoTela("tocandoAgora"));
 })();
 
-let wantPlaying = false;
-let intentionalStop = false;
-let retryCount = 0;
-let retryTimer = null;
-let retryPending = false;
-let watchdogTimer = null;
-let sleepTimeout = null;
 let deferredInstall = null;
-let lastVolume = 1;
-let attemptId = 0;
-let hasPlayedThisAttempt = false;
-let uiState = "idle";
-let gaveUp = false; // desistiu de reconectar: volta quando a internet voltar
-let progressTimer = null;
-let lastProgressTime = 0;
-let lastProgressAt = 0;
 
 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -229,7 +1146,8 @@ if (cfgText(cfg.nome)) document.title = cfgText(cfg.nome).slice(0, 60) + " — O
   // console (sem reproduzir o endereço).
   const localOk = raw && !/[:<>\"'`\\]/.test(raw) && !raw.includes("..") && !raw.startsWith("/");
   if (raw && !localOk) console.warn("Logo: só arquivo local do pacote; usando logo/logo.png.");
-  logo.src = localOk ? encodeURI(raw) : "logo/logo.png";
+  logo.src = localOk ? encodeURI(raw).replace(/#/g, "%23")
+    .replace(/\?/g, "%3F") : "logo/logo.png";
   logo.alt = "Logo da " + (cfgText(cfg.nome) || "rádio");
   logo.addEventListener("error", () => { logo.src = "icons/icon-512.png"; }, { once: true });
   const site = validHttpsUrl(cfg.site);
@@ -246,448 +1164,170 @@ if (cfgText(cfg.nome)) document.title = cfgText(cfg.nome).slice(0, 60) + " — O
   }
 })();
 
-function streamProblem() {
-  const url = cfgText(cfg.streamUrl, 2048);
-  if (!url || url.includes("COLE_AQUI")) {
-    return textoTela("erroStreamSemLink");
-  }
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch (_) {
-    return textoTela("erroStreamInvalido");
-  }
-  if (parsed.username || parsed.password) {
-    return textoTela("erroStreamSenha");
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return textoTela("erroStreamProtocolo");
-  }
-  if (location.protocol === "https:" && parsed.protocol !== "https:") {
-    return textoTela("erroStreamHttp");
-  }
-  return "";
+// ---------- Player oficial Caster.fm (widget embutido) ----------
+// Código oficial do botão "Get embed code" do Caster.fm: uma
+// div.cstrEmbed + script //cdn.cloud.caster.fm//widgets/embed.js,
+// que injeta o iframe do player. Aqui a div é montada por
+// createElement a partir do config validado (token público,
+// tema e cor) — config plantado não injeta atributo/script.
+// Sem autoplay (o widget exige toque no PLAY) e sem stream
+// direto: no plano free só o player deles pode tocar.
+//
+// VOLUME (v1.42): no celular estreito o widget oficial
+// esconde o slider de volume (captura do dono na v1.41:
+// capa/título/Live/PLAY, sem volume; nas telas largas o
+// volume aparece ao lado do PLAY). Não é corte nosso: a
+// caixa não tinha altura máxima nem overflow sobre o
+// iframe. A correção é dar ao iframe a largura interna do
+// layout completo e escalar o conjunto para caber na tela
+// (transform: scale), sem inventar atributo fora do código
+// oficial. Breakpoint MEDIDO no navegador (2026-12-29,
+// sem PLAY): volume só com largura interna >= 521px
+// (360/480/520 sem volume; 521/540/600 com; cartão
+// empilhado ~271px + margens ~287px; >=700 horizontal
+// ~175px). Nenhum parâmetro oficial força o volume e
+// theme=dark não resolve. CASTER_LARGURA_COMPLETA=540 é
+// a ÚNICA constante: 521 medidos + 19px de margem p/
+// borda/barra de rolagem interna/arredondamento não
+// derrubarem a largura útil p/ <=520. Abaixo dela,
+// escala = largura útil / constante; acima, sem escala.
+// A altura visual é a altura
+// que o embed pedir x escala (a caixa acompanha via
+// ResizeObserver/MutationObserver, sem travar nem cortar).
+// Trade-off declarado: PLAY/volume encolhem na mesma
+// proporção da escala; se ficar pequeno no aparelho, o
+// botão de reserva abre o pop-up oficial completo.
+const CASTER_LARGURA_COMPLETA = 540;
+function casterConfigValida() {
+  const c = (cfg.caster && typeof cfg.caster === "object" &&
+             !Array.isArray(cfg.caster)) ? cfg.caster : {};
+  const token = typeof c.publicToken === "string"
+    ? c.publicToken.trim() : "";
+  const theme = typeof c.theme === "string" ? c.theme.trim() : "";
+  const color = typeof c.color === "string" ? c.color.trim() : "";
+  // Igual ao editor: token UUID canônico, tema light/dark,
+  // cor 6 hex sem #. Fora disso, nenhum widget é montado.
+  if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(token)) return null;
+  if (theme !== "light" && theme !== "dark") return null;
+  if (!/^[0-9a-fA-F]{6}$/.test(color)) return null;
+  return { token: token.toLowerCase(), theme, color: color.toUpperCase() };
 }
-
+function casterFallbackUrl() {
+  const site = validHttpsUrl(cfg.site);
+  if (site) {
+    try { return new URL(site).origin + "/player"; } catch (_) {}
+  }
+  return "https://ipueirafm.ismyradio.com/player";
+}
 function setStatus(text, isError) {
+  if (!text) { statusEl.hidden = true; statusEl.textContent = ""; return; }
+  statusEl.hidden = false;
   statusEl.textContent = text;
   statusEl.classList.toggle("error", Boolean(isError));
 }
-
-// Ícones SVG não obedecem à propriedade .hidden (só HTMLElement):
-// é preciso mexer no atributo, senão play não vira pausa na tela.
-function setHidden(el, hide) {
-  if (hide) el.setAttribute("hidden", "");
-  else el.removeAttribute("hidden");
-}
-
-function setUi(state) {
-  uiState = state;
-  // state: idle | loading | playing | error
-  setHidden(playIcon, state === "playing" || state === "loading");
-  setHidden(pauseIcon, state !== "playing");
-  setHidden(spinner, state !== "loading");
-  playBtn.setAttribute("aria-label", state === "playing" ? "Pausar a rádio" : "Ouvir a rádio");
-}
-
-function clearRetry() {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-  retryPending = false;
-}
-
-function clearWatchdog() {
-  if (watchdogTimer) clearTimeout(watchdogTimer);
-  watchdogTimer = null;
-}
-
-// Vigia de progresso: som que trava em silêncio sem disparar evento
-// (currentTime parado) também reconecta, sem ficar "ouvindo" mudo.
-function startProgressWatch() {
-  stopProgressWatch();
-  lastProgressTime = audio.currentTime || 0;
-  lastProgressAt = Date.now();
-  progressTimer = setInterval(() => {
-    if (!wantPlaying || uiState !== "playing") return;
-    const t = audio.currentTime || 0;
-    if (t !== lastProgressTime) {
-      lastProgressTime = t;
-      lastProgressAt = Date.now();
-    } else if (Date.now() - lastProgressAt > 15000) {
-      stopProgressWatch();
-      scheduleRetry(textoTela("statusAudioTravou"));
+(function setupCaster() {
+  const box = $("casterWidget");
+  const aviso = $("casterAviso");
+  const fallback = $("casterFallback");
+  fallback.href = casterFallbackUrl();
+  let widgetOk = false;
+  function mostrarFallback() {
+    if (widgetOk) return;
+    aviso.textContent = textoTela("playerOficialAviso");
+    aviso.hidden = false;
+    fallback.hidden = false;
+  }
+  function conferirWidget() {
+    if (box.querySelector("iframe")) {
+      widgetOk = true;
+      ajustarEscalaCaster();
+      aviso.hidden = true;
+      fallback.hidden = true;
+      return true;
     }
-  }, 5000);
-}
-function stopProgressWatch() {
-  if (progressTimer) clearInterval(progressTimer);
-  progressTimer = null;
-}
-
-function armWatchdog(ms) {
-  clearWatchdog();
-  watchdogTimer = setTimeout(() => {
-    if (wantPlaying) scheduleRetry(textoTela("statusSinalTravou"));
-  }, ms);
-}
-
-let autoplayBlocked = false;
-let autoplayDismissed = false;
-// Aviso grande NÃO bloqueante (pílula no rodapé): o contêiner tem
-// pointer-events:none e só os botões recebem toque, então
-// compartilhar/instalar/controles/redes/slides seguem clicáveis
-// com o aviso visível. O corpo reserva espaço no rodapé para a
-// pílula não cobrir os botões da tela.
-function showAutoplayOverlay() {
-  if (!autoplayOverlay || autoplayDismissed) return;
-  autoplayOverlay.hidden = false;
-  document.body.classList.add("autoplay-aviso");
-}
-function hideAutoplayOverlay() {
-  if (autoplayOverlay) autoplayOverlay.hidden = true;
-  document.body.classList.remove("autoplay-aviso");
-}
-// Fechar (× ou Esc) só dispensa o aviso: NÃO inicia a reprodução.
-// O play e a área neutra continuam iniciando no primeiro toque.
-function dismissAutoplayOverlay() {
-  autoplayDismissed = true;
-  hideAutoplayOverlay();
-}
-if (autoplayCloseBtn) autoplayCloseBtn.addEventListener("click", dismissAutoplayOverlay);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && autoplayOverlay && !autoplayOverlay.hidden) {
-    dismissAutoplayOverlay();
+    return false;
   }
-});
-async function startPlayback(isRetry) {
-  const problem = streamProblem();
-  if (problem) {
-    wantPlaying = false;
-    setUi("error");
-    setStatus(problem, true);
-    return;
-  }
-  gaveUp = false;
-  wantPlaying = true;
-  intentionalStop = false;
-  retryPending = false;
-  hasPlayedThisAttempt = false;
-  const myAttempt = ++attemptId;
-  setUi("loading");
-  setStatus(textoTela(isRetry ? "statusReconectando" : "statusConectando"));
-  audio.src = cfgText(cfg.streamUrl, 2048);
-  armWatchdog(20000);
-  try {
-    await audio.play();
-  } catch (err) {
-    if (myAttempt !== attemptId) return;
-    // Autoplay bloqueado pelo navegador (sem toque): não finge,
-    // não entra em loop de reconexão; o primeiro toque inicia.
-    if (err && err.name === "NotAllowedError") {
-      wantPlaying = false;
-      autoplayBlocked = true;
-      clearWatchdog();
-      setUi("idle");
-      setStatus(textoTela("statusParado"));
-      showAutoplayOverlay(); // aviso grande: um toque e toca
+  const conf = casterConfigValida();
+  if (!conf) { mostrarFallback(); return; }
+  const div = document.createElement("div");
+  div.className = "cstrEmbed";
+  div.setAttribute("data-type", "newStreamPlayer");
+  div.setAttribute("data-publicToken", conf.token);
+  div.setAttribute("data-theme", conf.theme);
+  div.setAttribute("data-color", conf.color);
+  div.setAttribute("data-channelId", "");
+  div.setAttribute("data-rendered", "false");
+  // Backlinks exigidos pelo código oficial do widget.
+  ["Shoutcast Hosting", "Stream Hosting", "Radio Server Hosting"]
+    .forEach((rotulo) => {
+      const a = document.createElement("a");
+      a.href = "https://www.caster.fm";
+      a.textContent = rotulo;
+      div.appendChild(a);
+      div.appendChild(document.createTextNode(" "));
+    });
+  box.appendChild(div);
+  // Escala p/ o layout completo (com volume) caber na tela:
+  // ver CASTER_LARGURA_COMPLETA acima. Sem corte: a caixa
+  // ganha exatamente a altura visual do conjunto escalado.
+  let observandoIframe = null;
+  function ajustarEscalaCaster() {
+    const util = box.clientWidth;
+    if (!util) return;
+    const iframe = box.querySelector("iframe");
+    if (iframe && iframe !== observandoIframe) {
+      observandoIframe = iframe;
+      if (typeof ResizeObserver === "function") {
+        new ResizeObserver(ajustarEscalaCaster).observe(iframe);
+      }
+      if (typeof MutationObserver === "function") {
+        new MutationObserver(ajustarEscalaCaster).observe(iframe,
+          { attributes: true, attributeFilter: ["style", "height"] });
+      }
+    }
+    if (util >= CASTER_LARGURA_COMPLETA) {
+      div.style.width = "";
+      div.style.transform = "";
+      box.style.height = "";
+      box.style.overflow = "";
       return;
     }
-    // Rejeição de tentativa antiga não agenda por cima da nova.
-    if (wantPlaying && !intentionalStop) scheduleRetry();
+    const escala = util / CASTER_LARGURA_COMPLETA;
+    div.style.width = CASTER_LARGURA_COMPLETA + "px";
+    div.style.transformOrigin = "0 0";
+    div.style.transform = "scale(" + escala + ")";
+    const altura = div.offsetHeight;
+    if (altura > 0) {
+      box.style.height = Math.ceil(altura * escala) + "px";
+      // Só apara o excesso de layout (a caixa não escalada);
+      // o conteúdo visual cabe exato em largura e altura.
+      box.style.overflow = "clip";
+    }
   }
-}
-
-function stopPlayback(message) {
-  gaveUp = false;
-  wantPlaying = false;
-  intentionalStop = true;
-  attemptId += 1;
-  hasPlayedThisAttempt = false;
-  retryCount = 0;
-  clearRetry();
-  clearWatchdog();
-  stopProgressWatch();
-  if (sleepTimeout) { clearTimeout(sleepTimeout); sleepTimeout = null; sleepTimer.value = "0"; }
-  hideAutoplayOverlay();
-  clearNowPlaying();
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
-  setUi("idle");
-  setStatus(message || textoTela("statusParado"));
-  if ("mediaSession" in navigator) {
-    try { navigator.mediaSession.playbackState = "paused"; } catch (_) {}
-  }
-}
-
-function scheduleRetry(reason) {
-  if (!wantPlaying || intentionalStop || retryPending) return;
-  clearWatchdog();
-  retryCount += 1;
-  if (retryCount > 8) { // só seguidas; tocou entre elas, zera
-    wantPlaying = false;
-    gaveUp = true;
-    stopProgressWatch();
-    clearNowPlaying();
-    try { audio.pause(); } catch (_) {}
-    audio.removeAttribute("src");
-    setUi("error");
-    setStatus(textoTela("statusErroConexao"), true);
-    return;
-  }
-  stopProgressWatch();
-  try { audio.pause(); } catch (_) {}
-  const wait = Math.min(2000 * retryCount, 15000);
-  retryPending = true;
-  setUi("loading");
-  setStatus((reason || textoTela("statusNaoConectou")) + " " +
-    textoTela("statusNovaTentativa", { segundos: Math.round(wait / 1000) }));
-  retryTimer = setTimeout(() => startPlayback(true), wait);
-}
-
-// Internet voltou: retoma quem estava ouvindo (não quem pausou).
-window.addEventListener("online", () => {
-  if (!gaveUp && !(wantPlaying && retryPending)) return;
-  clearRetry();
-  retryCount = 0;
-  startPlayback(true);
-});
-
-let suppressPlayClickUntil = 0;
-let playPressedAt = 0;
-playBtn.addEventListener("pointerdown", () => { playPressedAt = Date.now(); });
-playBtn.addEventListener("click", () => {
-  if (playPressedAt && Date.now() - playPressedAt > 900 && wantPlaying) {
-    playPressedAt = 0; return; // segurou o play: soltar não pausa
-  }
-  playPressedAt = 0;
-  // Toque que destravou o autoplay já iniciou no pointerdown;
-  // o click do mesmo toque não pode cancelar (pausar) em seguida.
-  if (Date.now() < suppressPlayClickUntil) { suppressPlayClickUntil = 0; return; }
-  if (wantPlaying) stopPlayback();
-  else { retryCount = 0; startPlayback(false); }
-});
-
-audio.addEventListener("playing", () => {
-  hasPlayedThisAttempt = true;
-  retryCount = 0;
-  clearRetry();
-  clearWatchdog();
-  autoplayBlocked = false;
-  autoplayDismissed = false;
-  hideAutoplayOverlay();
-  setUi("playing");
-  setStatus(textoTela("statusTocando"));
-  startProgressWatch();
-  setupMediaSession();
-});
-audio.addEventListener("waiting", () => {
-  if (wantPlaying) {
-    setUi("loading");
-    setStatus(textoTela("statusCarregando"));
-    armWatchdog(20000);
-  }
-});
-audio.addEventListener("stalled", () => {
-  if (wantPlaying) {
-    setStatus(textoTela("statusSinalInstavel"));
-    armWatchdog(15000);
-  }
-});
-audio.addEventListener("error", () => {
-  if (wantPlaying && !intentionalStop) scheduleRetry();
-});
-audio.addEventListener("ended", () => {
-  if (wantPlaying && !intentionalStop) scheduleRetry(textoTela("statusTransmissaoEncerrou"));
-});
-audio.addEventListener("pause", () => {
-  // Pause externo (sistema/fone) após tocar é pausa, não queda:
-  // não reconecta lutando com o ouvinte. Queda de verdade vem por
-  // error/ended/stalled/vigia. Pause antes de tocar é ignorado.
-  if (wantPlaying && !intentionalStop && !retryPending && hasPlayedThisAttempt) {
-    stopPlayback(textoTela("statusPausado"));
-  }
-});
-
-// ---------- Volume e mudo ----------
-function syncMuteUi() {
-  const muted = audio.muted || audio.volume === 0;
-  setHidden(soundIcon, muted);
-  setHidden(muteIcon, !muted);
-  muteBtn.setAttribute("aria-pressed", String(muted));
-  muteBtn.setAttribute("aria-label", muted ? "Ativar o som" : "Silenciar");
-}
-
-volume.addEventListener("input", () => {
-  audio.volume = Number(volume.value);
-  if (audio.volume > 0) {
-    lastVolume = audio.volume;
-    audio.muted = false;
-  }
-  syncMuteUi();
-});
-// Volume ao abrir: config volumeInicial (0 a 100); inválido = 80.
-(function applyInitialVolume() {
-  const rawVolume = cfg.volumeInicial;
-  let v = (typeof rawVolume === "number" || typeof rawVolume === "string")
-    ? Number(rawVolume) : NaN;
-  if (rawVolume === "") v = NaN;
-  if (!Number.isFinite(v)) v = 80;
-  v = Math.min(100, Math.max(0, v)) / 100;
-  audio.volume = v;
-  volume.value = String(v);
-  lastVolume = v || 0.8;
+  ajustarEscalaCaster();
+  window.addEventListener("resize", ajustarEscalaCaster);
+  window.addEventListener("orientationchange", ajustarEscalaCaster);
+  if (navigator.onLine === false) mostrarFallback();
+  const script = document.createElement("script");
+  script.src = "https://cdn.cloud.caster.fm/widgets/embed.js";
+  script.async = true;
+  script.addEventListener("error", mostrarFallback);
+  document.body.appendChild(script);
+  // embed.js injeta o iframe e ajusta a altura via postMessage.
+  // Se em 8s nenhum iframe apareceu (rede/adblock/CSP), o
+  // ouvinte ganha aviso + botão p/ o pop-up oficial — nunca
+  // tela morta. Se o iframe chegar depois, o fallback some.
+  // A vigia NÃO desliga de vez: iframe que chega depois dos
+  // 8s (rede lenta) esconde aviso+fallback em vez de duplicar
+  // player e botão na tela.
+  const vigia = setInterval(() => { if (conferirWidget()) clearInterval(vigia); }, 500);
+  setTimeout(() => { if (!conferirWidget()) mostrarFallback(); }, 8000);
+  window.addEventListener("offline", () => { if (!conferirWidget()) mostrarFallback(); });
+  window.addEventListener("online", () => { conferirWidget(); });
 })();
 
-muteBtn.addEventListener("click", () => {
-  if (audio.muted || audio.volume === 0) {
-    audio.muted = false;
-    audio.volume = lastVolume || 0.8;
-    volume.value = String(audio.volume);
-  } else {
-    lastVolume = audio.volume;
-    audio.muted = true;
-  }
-  syncMuteUi();
-});
-syncMuteUi();
-
-// No iPhone/iPad o Safari ignora o volume da página: esconde o
-// controle deslizante e mantém só o botão de mudo.
-if (isIos) {
-  volume.hidden = true;
-  const label = volumeRow.querySelector("label");
-  if (label) label.hidden = true;
-}
-
-// ---------- Desligar sozinho ----------
-sleepTimer.addEventListener("change", () => {
-  if (sleepTimeout) clearTimeout(sleepTimeout);
-  sleepTimeout = null;
-  const minutes = Number(sleepTimer.value);
-  if (minutes && !wantPlaying) {
-    sleepTimer.value = "0";
-    setStatus(textoTela("statusParado"));
-    return; // desligar sozinho só arma com a rádio tocando
-  }
-  if (!minutes) {
-    if (uiState !== "loading") {
-      setStatus(textoTela(wantPlaying ? "statusTocando" : "statusParado"));
-    }
-    return;
-  }
-  sleepTimeout = setTimeout(() => {
-    sleepTimer.value = "0";
-    stopPlayback(textoTela("statusDesligado"));
-  }, minutes * 60 * 1000);
-  if (uiState !== "loading") setStatus(textoTela("statusVaiDesligar", { minutos: minutes }));
-});
-
-function setupMediaSession() {
-  if (!("mediaSession" in navigator)) return;
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: nowTitle.textContent || cfgText(cfg.nome) || "Rádio ao vivo",
-      artist: cfgText(cfg.nome) || "Rádio ao vivo",
-      album: cfgText(cfg.cidade),
-      artwork: [
-        { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }
-      ]
-    });
-    navigator.mediaSession.playbackState = "playing";
-  } catch (_) {}
-  [["play", () => { retryCount = 0; startPlayback(false); }],
-   ["pause", () => stopPlayback()],
-   ["stop", () => stopPlayback()]].forEach(([action, handler]) => {
-    try { navigator.mediaSession.setActionHandler(action, handler); } catch (_) {}
-  });
-}
-
-// ---------- Tocando agora (sem inventar música) ----------
-// Com musicaAtualUrl no config, usa esse endereço. Vazio, procura
-// sozinho no servidor do stream: status-json.xsl (Icecast) e
-// 7.html (Shoutcast). A caixa só aparece com título de verdade;
-// título velho some na 2ª falha seguida ou ao parar.
-let nowFailures = 0; // falhas seguidas p/ o título velho sumir (2ª)
-let nowBackoff = 0;  // recuo entre tentativas: NÃO zera ao limpar
-                     // o título; só um título válido zera.
-let nowSeq = 0;
-let nowNextAt = 0;
-function clearNowPlaying() {
-  nowSeq += 1;
-  nowFailures = 0; // nowBackoff fica: falha permanente recua de verdade
-  nowTitle.textContent = "";
-  $("nowPlaying").hidden = true;
-  if ("mediaSession" in navigator && navigator.mediaSession.metadata) {
-    try { navigator.mediaSession.metadata = new MediaMetadata({
-      title: cfgText(cfg.nome) || "Rádio ao vivo",
-      artist: cfgText(cfg.nome) || "Rádio ao vivo" }); } catch (_) {}
-  }
-}
-function nowPlayingCandidates() {
-  const configured = validHttpsUrl(cfg.musicaAtualUrl);
-  if (configured) return [{ url: configured, plain: true }];
-  const stream = validHttpsUrl(cfg.streamUrl);
-  if (!stream) return [];
-  try {
-    const origin = new URL(stream).origin;
-    return [
-      { url: origin + "/status-json.xsl", plain: false },
-      { url: origin + "/7.html", plain: false }
-    ];
-  } catch (_) {
-    return [];
-  }
-}
-// Título pode vir número (JSON title:123, icestats title número):
-// número finito é título válido e aparece como texto. Booleano,
-// objeto e afins continuam sem título.
-function titleValue(value) {
-  if (typeof value === "string") return value.trim();
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  return "";
-}
-function titleFromNowPlayingText(text, allowPlain) {
-  const clean = String(text || "").trim();
-  if (!clean) return "";
-  try {
-    const data = JSON.parse(clean);
-    if (!data || typeof data !== "object") return "";
-    for (const key of ["title", "titulo", "musica", "song", "songtitle", "current_song"]) {
-      const v = titleValue(data[key]);
-      if (v) return v;
-    }
-    const source = data.icestats && data.icestats.source;
-    const mounts = Array.isArray(source) ? source : (source ? [source] : []);
-    let mount = "";
-    try { mount = decodeURIComponent(new URL(cfgText(cfg.streamUrl, 2048)).pathname).replace(/\/+$/, ""); } catch (_) {}
-    const withTitle = mounts.filter((m) => m && titleValue(m.title));
-    // Sem mount certo = sem título: nunca mostrar outra estação.
-    const chosen = withTitle.find((m) => {
-      try {
-        const p = decodeURIComponent(new URL(String(m.listenurl || ""), new URL(cfgText(cfg.streamUrl, 2048)).origin).pathname).replace(/\/+$/, "");
-        // Mount EXATO (caminho inteiro): /outra/live não casa stream /live.
-        return mount && p === mount;
-      } catch (_) { return false; }
-    }) || (withTitle.length === 1 && !withTitle[0].listenurl ? withTitle[0] : null);
-    return chosen ? titleValue(chosen.title) : "";
-  } catch (_) {
-    // Shoutcast 7.html: "ouvintes,...,título" — o DNAS real vem
-    // embrulhado em <HTML><body>...</body></HTML>; procura o padrão.
-    const shout = clean.match(/(?:^|>)(\d{1,7}),(\d),(\d{1,7}),(\d{1,7}),(\d{1,7}),(\d{1,4}),([^<]*)/) && clean.match(/\d+,\d+,\d+,\d+,\d+,\d+,([^<]*)/);
-    if (shout) {
-      const t = shout[1].trim();
-      return /^unknown$/i.test(t) ? "" : t;
-    }
-    // Texto puro só vale do endereço configurado pelo dono; nos
-    // derivados, texto de erro do servidor não vira "música".
-    if (!allowPlain || clean.length > 200 || clean.includes("<")) return "";
-    if (/^(unknown|error|not found|unauthorized|forbidden)\b/i.test(clean)) return "";
-    return clean;
-  }
-}
-async function fetchTextCapped(url, maxBytes, rotulo) {
+// Busca de texto com teto e prazo (temperatura).
+async function fetchTextCapped(url, maxBytes, rotulo, origemEsperada) {
   const controller = "AbortController" in window ? new AbortController() : null;
   const abortTimer = controller ? setTimeout(() => controller.abort(), 8000) : null;
   try {
@@ -695,9 +1335,25 @@ async function fetchTextCapped(url, maxBytes, rotulo) {
       cache: "no-store",
       signal: controller ? controller.signal : undefined
     });
+    if (origemEsperada) {
+      // Redirect NÃO muda a origem esperada: a URL final
+      // precisa ficar na MESMA origem, sempre https público.
+      let finalOk = false;
+      try {
+        const final = new URL(res.url || "");
+        finalOk = final.protocol === "https:" && !final.username &&
+          !final.password && !isPrivateHost(final.hostname) &&
+          final.origin === origemEsperada;
+      } catch (_) { finalOk = false; }
+      if (!finalOk) {
+        console.warn((rotulo || "Pedido") +
+          ": endereço final fora da origem esperada; resposta recusada.");
+        try { if (res.body) await res.body.cancel(); } catch (_) {}
+        return null;
+      }
+    }
     if (!res.ok) {
-      // Erro HTTP não é silencioso: avisa o status (nunca a URL,
-      // que pode carregar token) e conta para o recuo de quem chamou.
+      // Erro HTTP não é silencioso: avisa o status (nunca a URL).
       console.warn((rotulo || "Pedido") + ": servidor respondeu HTTP " + res.status + ".");
       return null;
     }
@@ -720,52 +1376,6 @@ async function fetchTextCapped(url, maxBytes, rotulo) {
   } finally {
     if (abortTimer) clearTimeout(abortTimer);
   }
-}
-// Recuo progressivo em falha permanente (404/CORS/HTTP): 20s,
-// 20s, 40s, 60s, 2min, 3min, 4min e teto de ~5min entre
-// tentativas. Parado, o piso é 40s (título velho some na 2ª falha).
-function nowDelayMs() {
-  const tabela = [20, 20, 40, 60, 120, 180, 240, 300];
-  const seg = tabela[Math.min(nowBackoff, tabela.length - 1)];
-  return Math.max(seg, wantPlaying ? 0 : 40) * 1000;
-}
-async function updateNowPlaying() {
-  const mySeq = ++nowSeq;
-  nowNextAt = Date.now() + 20000; // provisório: não sobrepõe busca
-  for (const cand of nowPlayingCandidates()) {
-    try {
-      const text = await fetchTextCapped(cand.url, 65536, "Tocando agora");
-      if (text === null) continue;
-      if (mySeq !== nowSeq) return; // resposta velha / após stop
-      const title = titleFromNowPlayingText(text, cand.plain).slice(0, 140);
-      if (title && !/^unknown$/i.test(title)) {
-        nowFailures = 0;
-        nowBackoff = 0; // só título válido zera o recuo
-        nowNextAt = Date.now() + nowDelayMs();
-        nowTitle.textContent = title;
-        $("nowPlaying").hidden = false;
-        if (wantPlaying) setupMediaSession();
-        return;
-      }
-    } catch (_) {
-      // Rede/CORS: avisa sem URL/token e conta para o recuo.
-      console.warn("Tocando agora: falha de rede ao buscar o título.");
-    }
-  }
-  if (mySeq !== nowSeq) return;
-  nowFailures += 1;
-  nowBackoff += 1;
-  nowNextAt = Date.now() + nowDelayMs();
-  if (nowFailures >= 2) clearNowPlaying(); // título velho some; recuo fica
-}
-updateNowPlaying();
-if (nowPlayingCandidates().length) {
-  // Confere a cada 5s se já é hora: o recuo (nowNextAt) manda.
-  // Tocando 20s, parado 40s, falha permanente recua até ~5min.
-  setInterval(() => {
-    if (document.hidden) return;
-    if (Date.now() >= nowNextAt) updateNowPlaying();
-  }, 5000);
 }
 
 // ---------- Faixa: hora certa, calendário e temperatura ----------
@@ -798,7 +1408,7 @@ if (nowPlayingCandidates().length) {
     });
   }
   function tickClock() {
-    if (!showClock) return;
+    if (!showClock || document.hidden) return;
     const now = new Date();
     const clockText = now.toLocaleTimeString("pt-BR", { hour12: false });
     if (clockText !== lastClockText) {
@@ -818,8 +1428,13 @@ if (nowPlayingCandidates().length) {
   tickClock();
   if (showClock) setInterval(tickClock, 1000);
 
+  let lastTempAt = 0;
   async function updateTemp() {
     if (!showTemp || document.hidden) return;
+    // Freio: voltar à aba não refaz a busca se a última tem
+    // menos de 5 min (o ciclo normal é de 15 min).
+    if (Date.now() - lastTempAt < 5 * 60 * 1000) return;
+    lastTempAt = Date.now();
     const lat = cfg.latitude;
     const lon = cfg.longitude;
     // Só número de verdade: null/true/texto não vira 0,0 nem 1,1
@@ -830,7 +1445,11 @@ if (nowPlayingCandidates().length) {
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat +
       "&longitude=" + lon + "&current=temperature_2m&timezone=America%2FSao_Paulo";
     try {
-      const text = await fetchTextCapped(url, 32768, "Temperatura");
+      // Redirect da temperatura também não muda a origem: só
+      // vale resposta final do próprio open-meteo (https público,
+      // sem credencial); outra origem esconde a temperatura.
+      const text = await fetchTextCapped(url, 32768, "Temperatura",
+        "https://api.open-meteo.com");
       if (text === null) throw new Error("sem resposta");
       const data = JSON.parse(text);
       const temp = data && data.current && data.current.temperature_2m;
@@ -874,14 +1493,21 @@ installBtn.addEventListener("click", async () => {
   try { await installClick(); } finally { installBusy = false; }
 });
 async function installClick() {
-  if (isStandalone) {
+  if (!installHelp.hidden && !deferredInstall) {
+    installHelp.hidden = true; // tocar de novo fecha a ajuda
+    return;
+  }
+  if (isStandalone || appInstalled) {
     installHelp.textContent = textoTela("jaInstalado");
     installHelp.hidden = false;
     return;
   }
   if (deferredInstall) {
-    deferredInstall.prompt();
-    try { await deferredInstall.userChoice; } catch (_) {}
+    try {
+      const r = deferredInstall.prompt();
+      if (r && r.catch) await r.catch(() => {});
+      await deferredInstall.userChoice;
+    } catch (_) { installHelp.textContent = installInstructions(); installHelp.hidden = false; }
     deferredInstall = null;
     return;
   }
@@ -889,15 +1515,21 @@ async function installClick() {
   installHelp.hidden = false;
 }
 
+let appInstalled = false;
 window.addEventListener("appinstalled", () => {
+  appInstalled = true;
   installBtn.textContent = textoTela("botaoInstalado");
   installHelp.hidden = true;
-  if (uiState !== "loading" && !wantPlaying) setStatus(textoTela("statusInstalado"));
+  setStatus(textoTela("statusInstalado"));
 });
 if (isStandalone) installBtn.textContent = textoTela("botaoInstalado");
 
 // ---------- Compartilhar ----------
 function cleanPageUrl() {
+  // Endereço público canônico primeiro: compartilhar/copiar usam
+  // ele mesmo na prévia/file:, não o endereço temporário.
+  const publico = validHttpsUrl(cfg.enderecoPublico);
+  if (publico) return publico.endsWith("/") ? publico : publico + "/";
   if (location.protocol === "file:") return "";
   return location.origin + location.pathname;
 }
@@ -907,16 +1539,29 @@ function shareText() {
 }
 
 shareBtn.addEventListener("click", () => {
+  if (!cleanPageUrl()) { setStatus(textoTela("copiarSemLink")); return; }
   const whats = "https://wa.me/?text=" + encodeURIComponent(shareText());
-  window.open(whats, "_blank", "noopener,noreferrer");
+  const aberta = window.open(whats, "_blank", "noopener,noreferrer");
+  if (!aberta) {
+    // Popup bloqueado: avisa e mostra o caminho manual, sem
+    // deixar o toque sem retorno.
+    setStatus(cleanPageUrl()
+      ? textoTela("copiarReserva", { link: cleanPageUrl() })
+      : textoTela("copiarSemLink"));
+  }
 });
 
 copyBtn.addEventListener("click", async () => {
   try {
     if (!cleanPageUrl()) throw new Error("file");
     await navigator.clipboard.writeText(cleanPageUrl());
+    const anterior = statusEl.hidden ? "" : statusEl.textContent;
     setStatus(textoTela("linkCopiado"));
-    setTimeout(() => { if (wantPlaying && uiState === "playing") setStatus(textoTela("statusTocando")); }, 3000);
+    setTimeout(() => {
+      if (statusEl.textContent === textoTela("linkCopiado")) {
+        setStatus(anterior);
+      }
+    }, 3000);
   } catch (_) {
     setStatus(cleanPageUrl()
       ? textoTela("copiarReserva", { link: cleanPageUrl() })
@@ -925,13 +1570,57 @@ copyBtn.addEventListener("click", async () => {
 });
 
 // ---------- WhatsApp e redes sociais com ícones ----------
-const digits = (typeof cfg.whatsapp === "string" ? cfg.whatsapp : "").replace(/\D/g, "");
+const digits = (typeof cfg.whatsapp === "string" ? cfg.whatsapp
+  : (typeof cfg.whatsapp === "number" && Number.isFinite(cfg.whatsapp)
+      ? String(Math.trunc(cfg.whatsapp)) : "")).replace(/\D/g, "");
 const whatsNumber = digits.length >= 12 && digits.length <= 15 && !/^(\d)\1+$/.test(digits) ? digits : "";
 if (whatsNumber) {
   whatsBtn.href = "https://wa.me/" + whatsNumber + "?text=" +
     encodeURIComponent(textoTela("pedirMusicaTexto"));
   whatsBtn.hidden = false;
 }
+
+// ---------- Menu "Participe" (WhatsApp) ----------
+(function menuParticipe() {
+  const numero = String(cfg.whatsapp || "").replace(/\D/g, "");
+  const acoes = document.querySelector(".actions");
+  if (!whatsBtn || whatsBtn.hidden || !acoes || !numero) return;
+  const dlg = document.createElement("dialog");
+  if (typeof dlg.showModal !== "function") return; // navegador antigo: fica o botão de música
+  const criar = (tag, classe, texto) => {
+    const el = document.createElement(tag);
+    el.className = classe;
+    if (texto) el.textContent = texto;
+    return el;
+  };
+  dlg.className = "participe";
+  dlg.setAttribute("aria-label", textoTela("participeTitulo"));
+  dlg.appendChild(criar("h2", "", textoTela("participeTitulo")));
+  [["Oracao"], ["Testemunho"], ["Audio"], ["Musica", "pedirMusicaTexto"], ["Voto"]]
+    .forEach(([nome, chaveMsg]) => {
+      const a = criar("a", "participe-item");
+      a.href = "https://wa.me/" + numero + "?text=" +
+        encodeURIComponent(textoTela(chaveMsg || "part" + nome + "Msg"));
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.appendChild(criar("strong", "", textoTela("part" + nome)));
+      a.appendChild(criar("span", "", textoTela("part" + nome + "Sub")));
+      a.addEventListener("click", () => dlg.close());
+      dlg.appendChild(a);
+    });
+  dlg.appendChild(criar("p", "", textoTela("participeAviso")));
+  const fechar = criar("button", "btn", textoTela("participeFechar"));
+  fechar.type = "button";
+  fechar.addEventListener("click", () => dlg.close());
+  dlg.appendChild(fechar);
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  const abrir = criar("button", "btn participe-abrir", textoTela("participeBotao"));
+  abrir.type = "button";
+  abrir.addEventListener("click", () => dlg.showModal());
+  acoes.parentNode.insertBefore(abrir, acoes);
+  document.body.appendChild(dlg);
+  whatsBtn.hidden = true;
+})();
 
 const ICONS = {
   whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3z"/></svg>',
@@ -965,15 +1654,17 @@ const social = $("social");
 });
 
 // ---------- Slides de fotos, textos e comerciais ----------
-// Posição configurável: "abaixo" move a área para depois do status.
+// Posição configurável: "abaixo" move a área para depois do player.
 if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   const slidesBoxEl = $("slidesBox");
-  if (slidesBoxEl && statusEl && statusEl.parentNode) {
-    statusEl.parentNode.insertBefore(slidesBoxEl, statusEl.nextSibling);
+  const casterBoxEl = $("casterBox");
+  if (slidesBoxEl && casterBoxEl && casterBoxEl.parentNode) {
+    casterBoxEl.parentNode.insertBefore(slidesBoxEl, casterBoxEl.nextSibling);
   }
 }
 (function setupSlides() {
   const box = $("slidesBox");
+  const viewport = $("slidesViewport");
   const track = $("slidesTrack");
   const dotsBox = $("slidesDots");
   const pauseBtn = $("slidesPause");
@@ -995,10 +1686,11 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     .slice(0, 30)
     .map((s) => ({
       imagem: validImage(s.imagem),
+      alt: cfgText(s.alt, 120),
       titulo: cfgText(s.titulo, 120),
       texto: cfgText(s.texto, 240),
       imagemInvalida: Boolean(String(s.imagem || "").trim()) && !validImage(s.imagem),
-      link: validHttpsUrl(s.link),
+      link: validSlideLink(s.link),
       segundos: Math.min(30, Math.max(3, Number(s.segundos) || 6))
     }));
 
@@ -1016,26 +1708,55 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     el.className = "slide";
     if (slide.link) {
       el.href = slide.link;
-      el.target = "_blank";
+      const ligacao = slide.link.startsWith("tel:");
+      if (!ligacao) el.target = "_blank";
       el.rel = "noopener noreferrer";
-      el.setAttribute("aria-label", (slide.titulo || "Comercial") + " (abre em nova aba)");
+      const rotulo = slide.alt || slide.titulo || "Comercial";
+      el.setAttribute("aria-label", (rotulo +
+        (slide.texto ? ". " + slide.texto : "") +
+        (ligacao ? ". " + formatarTelefoneBr(slide.link) : "")) +
+        (ligacao ? " (fazer ligação)" : " (abre em nova aba)"));
     }
     if (slide.imagem) {
       const img = document.createElement("img");
-      img.src = encodeURI(slide.imagem).replace(/#/g, "%23");
-      img.alt = slide.titulo || "Comercial da rádio";
+      img.src = encodeURI(slide.imagem).replace(/#/g, "%23")
+        .replace(/\?/g, "%3F");
+      img.alt = slide.alt || slide.titulo || "Comercial da rádio";
       img.loading = i === 0 ? "eager" : "lazy";
+      img.referrerPolicy = "no-referrer"; // slide https externo não recebe a página
+      el.appendChild(img);
+      // Uma legenda só: título/texto e, se a imagem quebrar, o
+      // aviso entra NA MESMA legenda (nunca duas empilhadas).
+      let cap = null;
+      const numeroTel = slide.link && slide.link.startsWith("tel:")
+        ? formatarTelefoneBr(slide.link) : "";
+      const textoCap = slide.texto ||
+        (numeroTel ? "Ligue: " + numeroTel : "");
+      if (slide.titulo || textoCap) {
+        cap = document.createElement("div");
+        cap.className = "slide-caption";
+        if (slide.titulo) {
+          const strong = document.createElement("strong");
+          strong.textContent = slide.titulo;
+          cap.appendChild(strong);
+        }
+        if (textoCap) {
+          const span = document.createElement("span");
+          span.textContent = textoCap;
+          cap.appendChild(span);
+        }
+        el.appendChild(cap);
+      }
+      img.addEventListener("load", () => ajustarAlturaSlide());
       img.addEventListener("error", () => {
         img.remove();
-        if (slide.titulo || slide.texto) {
-          const warn = document.createElement("div");
-          warn.className = "slide-caption";
-          const span = document.createElement("span");
-          span.textContent = textoTela("slideImagemQuebradaCurta");
-          warn.appendChild(span);
-          el.appendChild(warn);
-        }
-        if (!slide.titulo && !slide.texto) {
+        el.classList.add("slide-quebrado");
+        if (cap) {
+          const warn = document.createElement("span");
+          warn.className = "slide-caption-erro";
+          warn.textContent = textoTela("slideImagemQuebradaCurta");
+          cap.appendChild(warn);
+        } else {
           const warn = document.createElement("div");
           warn.className = "slide-text-only";
           const strong = document.createElement("strong");
@@ -1046,30 +1767,8 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
           warn.appendChild(span);
           el.appendChild(warn);
         }
+        ajustarAlturaSlide();
       });
-      el.appendChild(img);
-      if (slide.imagemInvalida) {
-        const warn = document.createElement("div");
-        warn.className = "slide-caption";
-        const span = document.createElement("span");
-        span.textContent = textoTela("slideImagemQuebradaCurta");
-        warn.appendChild(span);
-        el.appendChild(warn);
-      } else if (slide.titulo || slide.texto) {
-        const cap = document.createElement("div");
-        cap.className = "slide-caption";
-        if (slide.titulo) {
-          const strong = document.createElement("strong");
-          strong.textContent = slide.titulo;
-          cap.appendChild(strong);
-        }
-        if (slide.texto) {
-          const span = document.createElement("span");
-          span.textContent = slide.texto;
-          cap.appendChild(span);
-        }
-        el.appendChild(cap);
-      }
     } else {
       const textBox = document.createElement("div");
       textBox.className = "slide-text-only";
@@ -1102,7 +1801,21 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   const dots = Array.from(dotsBox.children);
   const slideEls = Array.from(track.children);
 
+  function ajustarAlturaSlide() {
+    // Caixa de altura FIXA no CSS (v2.49): texto e foto têm a
+    // mesma altura total e o play não pula entre slides. O
+    // dataset só ajusta a fonte da legenda longa.
+    // (v1.42: caixa fixa também aqui — o widget Caster não
+    // pula entre slides.)
+    const slide = slides[index] || {};
+    const tamanho = (slide.titulo || "").length +
+      (slide.texto || "").length;
+    document.body.dataset.legenda =
+      tamanho > 190 ? "grande" : (tamanho > 80 ? "media" : "curta");
+  }
+  window.addEventListener("resize", ajustarAlturaSlide);
   function render() {
+    ajustarAlturaSlide();
     track.style.transform = "translateX(-" + index * 100 + "%)";
     dots.forEach((dot, i) => {
       dot.classList.toggle("active", i === index);
@@ -1139,13 +1852,15 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     schedule();
   });
 
-  const viewport = $("slidesViewport");
   ["mouseenter", "focusin", "touchstart"].forEach((eventName) =>
     viewport.addEventListener(eventName, () => { hoverPaused = true; schedule(); }, { passive: true })
   );
-  ["mouseleave", "focusout", "touchend"].forEach((eventName) =>
-    viewport.addEventListener(eventName, () => { hoverPaused = false; schedule(); }, { passive: true })
-  );
+  viewport.addEventListener("mouseleave", () => { hoverPaused = false; schedule(); });
+  viewport.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && viewport.contains(event.relatedTarget)) return;
+    hoverPaused = false; schedule();
+  });
+  viewport.addEventListener("touchend", () => { hoverPaused = false; schedule(); }, { passive: true });
 
   let touchX = null;
   let suppressClickUntil = 0;
@@ -1181,86 +1896,222 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   schedule();
 })();
 
-// Estado inicial: só o play visível.
-setUi("idle");
-const initialProblem = streamProblem();
-if (initialProblem) {
-  setUi("error");
-  setStatus(initialProblem, true);
-} else if (cfg.autoplay === true) {
-  // Autoplay ligado no config/editor: tenta tocar ao abrir. Se o
-  // navegador bloquear o som sem toque, o status pede o toque e o
-  // primeiro toque em qualquer lugar da página inicia.
-  retryCount = 0;
-  startPlayback(false);
-  const tentarAutoplay = () => {
-    if (!autoplayBlocked || wantPlaying) return;
-    autoplayBlocked = false;
-    hideAutoplayOverlay(); // se bloquear de novo, o aviso volta
-    retryCount = 0;
-    startPlayback(false); // se bloquear de novo, o aviso volta
-  };
-  if (autoplayMainBtn) autoplayMainBtn.addEventListener("click", tentarAutoplay);
-  document.addEventListener("pointerdown", (event) => {
-    if (!autoplayBlocked || wantPlaying) return;
-    const alvo = event.target;
-    // Fechar o aviso (×) nunca inicia, nem pelo pointerdown.
-    if (alvo && alvo.closest && alvo.closest("#autoplayCloseBtn")) return;
-    // Toque em compartilhar/instalar/redes/slide/controle NÃO inicia:
-    // só o aviso grande, o play ou área neutra da página.
-    if (alvo && alvo.closest && alvo.closest("a, input, select, .slide, .social, .actions, .controls-row")) return;
-    if (alvo && alvo.closest && alvo.closest("button") && !playBtn.contains(alvo) &&
-        !(autoplayOverlay && autoplayOverlay.contains(alvo))) return;
-    if (alvo && playBtn.contains(alvo)) suppressPlayClickUntil = Date.now() + 1000;
-    tentarAutoplay();
+// ---------- Programa no ar ----------
+(function programacao() {
+  const DIAS = { Sun: "domingo", Mon: "segunda", Tue: "terca", Wed: "quarta",
+                 Thu: "quinta", Fri: "sexta", Sat: "sabado" };
+  const grade = {}; // dia -> { lidaEm, programas }
+
+  function agoraNaRadio() { // horário da rádio (America/Recife), onde quer que o ouvinte esteja
+    const p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Recife",
+      weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+    return { dia: DIAS[p.weekday], minuto: Number(p.hour) * 60 + Number(p.minute) };
+  }
+
+  // Linha válida: HH:MM-HH:MM | nome | locutor. Horário fora
+  // de 00:00-23:59 (fim pode ser 24:00 ou 00:00 = meia-noite),
+  // fim menor/igual ao início e linha sem nome são IGNORADAS
+  // no app; o editor barra ao aplicar nomeando arquivo/linha.
+  // Programa que passa da meia-noite: dividir entre os dias.
+  function lerGrade(texto) {
+    const linha = /^\s*(\d{1,2})[:h](\d{2})\s*(?:-|–|às|as|a)\s*(\d{1,2})[:h](\d{2})\s*\|([^|]+)(?:\|(.*))?$/;
+    const programas = [];
+    texto.split(/\r?\n/).forEach((l) => {
+      const m = l.match(linha);
+      if (!m) return;
+      const hi = Number(m[1]), mi = Number(m[2]);
+      const hf = Number(m[3]), mf = Number(m[4]);
+      const nome = cfgText(m[5], 80);
+      if (!nome || hi > 23 || mi > 59 || mf > 59 || hf > 24 ||
+          (hf === 24 && mf !== 0)) return;
+      const inicio = hi * 60 + mi;
+      let fim = hf * 60 + mf;
+      if (fim === 0) fim = 24 * 60; // 22:00-00:00 termina à meia-noite
+      if (fim <= inicio) return; // invertido/duração zero: fora
+      programas.push({ inicio, fim, nome,
+        locutor: cfgText(m[6] || "", 80),
+        horario: m[1].padStart(2, "0") + ":" + m[2] + " às " +
+          m[3].padStart(2, "0") + ":" + m[4] });
+    });
+    return programas;
+  }
+  // Programa atual quando há sobreposição: o que começou por
+  // último; empate de início, o primeiro da lista. Faixa e
+  // grade usam ESTA escolha — só um ganha "No ar agora".
+  function programaAtual(programas, minuto) {
+    let atual = null;
+    programas.forEach((p) => {
+      if (minuto >= p.inicio && minuto < p.fim &&
+          (!atual || p.inicio > atual.inicio)) atual = p;
+    });
+    return atual;
+  }
+
+  // null = não carregou (erro); [] = carregou e o dia está
+  // sem grade cadastrada. Prazo de 4s cobre fetch E corpo:
+  // o timer só desliga depois do arrayBuffer (corpo
+  // pendurado sem service worker também aborta).
+  async function carregarGrade(dia) {
+    const salva = grade[dia];
+    if (salva && Date.now() - salva.lidaEm < 5 * 60000) return salva.programas;
+    try {
+      const ctrl = typeof AbortController === "function"
+        ? new AbortController() : null;
+      const prazo = ctrl
+        ? setTimeout(() => ctrl.abort(), 4000) : null;
+      let bytes;
+      try {
+        const r = await fetch("programacao/" + dia + ".txt",
+          { cache: "no-cache",
+            signal: ctrl ? ctrl.signal : undefined });
+        if (!r.ok) throw new Error(String(r.status));
+        bytes = await r.arrayBuffer();
+      } finally { if (prazo) clearTimeout(prazo); }
+      let texto;
+      try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch (_) { texto = new TextDecoder("windows-1252").decode(bytes); }
+      grade[dia] = { lidaEm: Date.now(), programas: lerGrade(texto) };
+    } catch (_) {
+      return salva ? salva.programas : null;
+    }
+    return grade[dia].programas;
+  }
+
+  const faixa = document.createElement("button");
+  faixa.type = "button";
+  faixa.className = "no-ar-faixa";
+  faixa.hidden = true;
+  const faixaInfo = document.createElement("span");
+  const faixaNome = document.createElement("strong");
+  faixa.append(faixaInfo, faixaNome);
+  const caixaSlides = $("slidesBox");
+  caixaSlides.parentNode.insertBefore(faixa, caixaSlides);
+
+  let seqFaixa = 0;
+  async function atualizarNoAr() {
+    const seq = ++seqFaixa; // resposta velha não sobrescreve a nova
+    const { dia, minuto } = agoraNaRadio();
+    const programas = await carregarGrade(dia);
+    if (seq !== seqFaixa) return;
+    const lista = programas || [];
+    const atual = programaAtual(lista, minuto);
+    let p = atual;
+    let rotulo = "noArAgora";
+    if (!p) {
+      p = lista.filter((x) => x.inicio > minuto)
+        .sort((x, y) => x.inicio - y.inicio)[0];
+      rotulo = "aSeguir";
+    }
+    if (!p) {
+      // Acabou a grade de hoje (ou dia sem grade): anuncia o
+      // primeiro programa do próximo dia que tiver grade.
+      const ordem = Object.values(DIAS);
+      for (let k = 1; k <= 7 && !p; k++) {
+        const proxDia = ordem[(ordem.indexOf(dia) + k) % 7];
+        const doDia = await carregarGrade(proxDia);
+        if (seq !== seqFaixa) return;
+        if (doDia && doDia.length) {
+          p = doDia.slice().sort((x, y) => x.inicio - y.inicio)[0];
+          rotulo = k === 1 ? "aSeguirAmanha" : "aSeguir";
+        }
+      }
+    }
+    faixa.hidden = !p;
+    if (!p) return;
+    let info = textoTela(rotulo) + " • " + p.horario;
+    if (p.locutor && !/^autom[aá]tico$/i.test(p.locutor)) info += " • " + p.locutor;
+    faixaInfo.textContent = info;
+    faixaNome.textContent = p.nome;
+    faixa.setAttribute("aria-label",
+      info + ". " + p.nome + ". Abrir a programação.");
+  }
+
+  // ---------- Grade completa (botão "Programação") ----------
+  (function menuProgramacao() {
+    const acoes = document.querySelector(".actions");
+    const dlg = document.createElement("dialog");
+    if (!acoes || typeof dlg.showModal !== "function") return;
+    const criar = (tag, classe, texto) => {
+      const el = document.createElement(tag);
+      el.className = classe;
+      if (texto) el.textContent = texto;
+      return el;
+    };
+    const titulo = textoTela("botaoProgramacao");
+    dlg.className = "participe grade";
+    dlg.setAttribute("aria-label", titulo);
+    dlg.appendChild(criar("h2", "", titulo));
+    const abas = criar("div", "grade-dias");
+    const lista = criar("div", "grade-lista");
+    const chaves = Object.values(DIAS);
+    const nomes = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    let escolhido = "";
+    async function mostrar(dia) {
+      escolhido = dia;
+      Array.from(abas.children).forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(chaves[i] === dia)));
+      const programas = await carregarGrade(dia);
+      if (escolhido !== dia) return; // outro dia foi tocado enquanto carregava
+      lista.replaceChildren();
+      if (!programas || !programas.length) {
+        lista.appendChild(criar("p", "", textoTela(programas
+          ? "programacaoSemGrade" : "programacaoErro")));
+        return;
+      }
+      const agora = agoraNaRadio();
+      const atualGrade = dia === agora.dia
+        ? programaAtual(programas, agora.minuto) : null;
+      programas.slice().sort((x, y) => x.inicio - y.inicio).forEach((p) => {
+        const noAr = p === atualGrade;
+        const item = criar("div", "grade-item" + (noAr ? " no-ar" : ""));
+        item.appendChild(criar("span", "", p.horario + (noAr ? " • " + textoTela("noArAgora") : "")));
+        item.appendChild(criar("strong", "", p.nome));
+        if (p.locutor && !/^autom[aá]tico$/i.test(p.locutor)) item.appendChild(criar("span", "", p.locutor));
+        lista.appendChild(item);
+      });
+      const atual = lista.querySelector(".no-ar");
+      if (atual) atual.scrollIntoView({ block: "center" });
+    }
+    chaves.forEach((dia, i) => {
+      const b = criar("button", "", nomes[i]);
+      b.type = "button";
+      b.addEventListener("click", () => mostrar(dia));
+      abas.appendChild(b);
+    });
+    dlg.appendChild(abas);
+    dlg.appendChild(lista);
+    const fechar = criar("button", "btn", textoTela("participeFechar"));
+    fechar.type = "button";
+    fechar.addEventListener("click", () => dlg.close());
+    dlg.appendChild(fechar);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    const abrir = criar("button", "btn participe-abrir", titulo);
+    abrir.type = "button";
+    const abrirGrade = () => { dlg.showModal(); mostrar(agoraNaRadio().dia); };
+    abrir.addEventListener("click", abrirGrade);
+    faixa.addEventListener("click", abrirGrade);
+    const linha = criar("div", "menus");
+    const participe = document.querySelector(".participe-abrir");
+    acoes.parentNode.insertBefore(linha, acoes);
+    if (participe) linha.appendChild(participe);
+    linha.appendChild(abrir);
+    document.body.appendChild(dlg);
+  })();
+
+  atualizarNoAr();
+  setInterval(atualizarNoAr, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) atualizarNoAr();
   });
-  // Voltou o foco/visibilidade: tenta de novo (app instalado costuma
-  // ganhar permissão); bloqueado de novo, o aviso continua.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) tentarAutoplay(); });
-  window.addEventListener("focus", tentarAutoplay);
-  window.addEventListener("pageshow", tentarAutoplay);
-}
+})();
 
 // ---------- Service worker ----------
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
-  });
-}
-
-
-// Player da Caster.fm: desenhado com 660 px (largura em que mostra o
-// volume) e reduzido para caber na tela.
-const casterFrame = document.getElementById("casterPlayer");
-const casterWrap = document.getElementById("casterWrap");
-function fitCaster() {
-  const largura = casterWrap.clientWidth;
-  const base = Math.max(660, largura);
-  const escala = largura / base;
-  let altura = 340;
-  try {
-    const box = casterFrame.contentDocument.querySelector(".cstrEmbed");
-    const h = box && Math.ceil(box.getBoundingClientRect().height);
-    if (h > 80) altura = h;
-  } catch (_) {}
-  casterFrame.style.width = base + "px";
-  casterFrame.style.height = altura + "px";
-  casterFrame.style.transform = "scale(" + escala + ")";
-  casterWrap.style.height = Math.ceil(altura * escala) + "px";
-}
-if (casterFrame && casterWrap) {
-  setInterval(fitCaster, 1000);
-  window.addEventListener("resize", fitCaster);
-  fitCaster();
-  // Desligar sozinho: recarregar o player interrompe o som.
-  let casterTimer = null;
-  const casterSleep = document.getElementById("casterSleep");
-  casterSleep.addEventListener("change", () => {
-    clearTimeout(casterTimer);
-    const min = Number(casterSleep.value);
-    if (min) casterTimer = setTimeout(() => {
-      casterFrame.src = "player.html";
-      casterSleep.value = "0";
-    }, min * 60000);
+    navigator.serviceWorker.register("sw.js").catch((erro) => {
+      console.warn("Service worker não registrou (offline/instalação podem falhar):", erro);
+    });
   });
 }

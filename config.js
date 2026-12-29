@@ -1,72 +1,127 @@
 // ============================================================
 //  CONFIGURAÇÃO DA RÁDIO — edite pelo Editar_App.pyw (raiz do
-//  projeto, prévia ao vivo) ou direto neste arquivo.
-//  LOGO: clicar na logo abre o campo site (site oficial).
-//  STREAM: precisa começar com https:// para tocar no celular.
-//  REDES: campo vazio = ícone escondido. WHATSAPP: só números
-//  com DDI e DDD. Nunca cole senha de painel aqui: repositório
-//  público expõe tudo o que estiver neste arquivo.
+//  projeto; a prévia no navegador é manual por padrão: clique
+//  em "Atualizar prévia") ou direto neste arquivo.
+// ============================================================
+// LOGO: clicar na logo abre o campo site (site oficial).
+//       Substitua o arquivo logo/logo.png pela logo da rádio
+//       (pode ser retangular; a página ajusta sem cortar).
+//       Os ícones do aplicativo instalado ficam na pasta icons/.
+// PLAYER: oficial embutido do Caster.fm (bloco caster).
+//       publicToken é o token PÚBLICO do código de
+//       incorporação (Get embed code) — não é senha.
+//       theme: light ou dark. color: 6 hex sem #.
+//       Sem autoplay: o ouvinte toca no PLAY do player.
+// REDES: cole os links completos https:// de cada rede.
+//       Campo vazio = ícone escondido na página.
+// SLIDES/COMERCIAIS: lista "slides" no fim deste arquivo.
+//       imagem: foto do comercial (pasta slides/, ideal 1200x628)
+//               ou "" para slide só de texto.
+//       alt: texto alternativo da foto (acessibilidade);
+//            titulo/texto são a legenda EM CIMA da foto —
+//            deixe vazios se a arte já diz tudo.
+//       link: https:// do anunciante, tel:+55DDDnumero
+//            brasileiro válido (celular 9 dígitos começando
+//            em 9; fixo 8 começando em 2-5) ou "".
+//       segundos: tempo de cada slide na tela (3 a 30).
+//       Para tirar um slide, apague o bloco dele. Lista vazia
+//       slides: [] esconde a área inteira.
+// CORES: só pelo editor/config, bloco "cores" abaixo.
+//       Formato #RRGGBB (ex.: "#f2c14e"). Cor inválida é ignorada
+//       e vale a cor padrão. Veja exemplos no MANUAL.txt.
+// TEXTOS/TAMANHOS: aba Tela/Textos do editor (blocos abaixo).
+// WHATSAPP: só números, com DDI e DDD. Ex.: "5583999999999"
+//       Preenchido, liga o menu Participe (pedido de oração,
+//       testemunho, áudio, pedir música, votar no louvor).
+// PROGRAMAÇÃO: pasta programacao/ (um .txt por dia, formato
+//       nos comentários de cada arquivo). Grade vazia = faixa
+//       "No ar agora" escondida e aviso honesto no botão
+//       Programação; nada é inventado.
+// ATENÇÃO: trocar o nome aqui muda título/compartilhar/status, mas o nome
+//       do aplicativo instalado fica no manifest.webmanifest
+//       (o editor acerta os dois ao aplicar; divergente, ele barra).
+//       Nunca cole senha de painel aqui: repositório público
+//       expõe tudo o que estiver neste arquivo.
 // ============================================================
 
 window.RADIO_CONFIG = {
-  nome: "Na Boa Web Rádio",
-  slogan: "Sua web rádio.",
-  cidade: "Escada-PE",
+  nome: "Ipueira FM 94,9",
+  slogan: "É você quem faz.",
+  cidade: "Ipueira-RN",
   logo: "logo/logo.png",
 
-  // Cores do aplicativo (formato #RRGGBB).
+  // Cores do aplicativo (mude à vontade; formato #RRGGBB).
   cores: {
     fundo: "#071633",
     fundo2: "#0b2a6b",
     destaque: "#ffd400",
     destaque2: "#f5a800",
     texto: "#ffffff",
-    textoSuave: "#c7d6ff",
-    cartao: ""
+    textoSuave: "#f2f6ff"
   },
 
-  streamUrl: "https://sapircast.caster.fm:16249/A9KmM?token=2da18306af1cfb49192b2b2c65e8c5c8",
+  // Player oficial Caster.fm (ver PLAYER no cabeçalho).
+  caster: {
+    publicToken: "dd1f4222-da67-411c-8954-1a17f87e83fe",
+    theme: "light",
+    color: "6C2BDD"
+  },
 
-  // Volume ao abrir o app: de 0 a 100 (iPhone ignora).
-  volumeInicial: 80,
-
-  // Autoplay: true tenta tocar sozinho ao abrir. O navegador
-  // pode bloquear som sem toque; aí o primeiro toque inicia.
-  autoplay: false,
-
-  // Música em execução: vazio = procura sozinho no servidor
-  // do stream (Icecast/Shoutcast). Sem título real, esconde.
-  musicaAtualUrl: "",
-
-  // Faixa abaixo da logo: hora certa, calendário, temperatura.
+  // Faixa abaixo da logo: hora certa, calendário e temperatura.
   mostrarRelogio: true,
   mostrarTemperatura: true,
-  latitude: -8.359,
-  longitude: -35.224,
+  latitude: -6.814,
+  longitude: -37.199,
 
-  whatsapp: "",
-  site: "https://naboaweb.ismyradio.com/",
+  whatsapp: "5581998666814",
+  site: "https://ipueirafm.ismyradio.com/",
+  // Endereço público do app publicado (ex.: https://usuario.github.io/radio/).
+  // Vazio = prévia de compartilhamento relativa; preenchido e aplicado
+  // pelo editor (e republicado), og:url/og:image viram absolutos e
+  // compartilhar/copiar usam esse endereço.
+  enderecoPublico: "",
   instagram: "",
   facebook: "",
-  youtube: "",
+  youtube: "https://www.youtube.com/@bethopagodinhoradio",
   tiktok: "",
 
-  // Posição dos slides: "acima" ou "abaixo" do play.
+  // Posição dos slides: "acima" (logo -> slides -> player, recomendado:
+  // comercial visto antes de tocar) ou "abaixo" (logo -> player -> slides).
   posicaoSlides: "acima",
 
-  // Textos da tela ({nome}/{slogan}/{minutos}/{segundos}/
-  // {link}/{imagem} trocam sozinhos).
+  // Textos da tela (edite na aba Tela/Textos do editor).
+  // {nome}, {slogan}, {link} e {imagem}
+  // são trocados sozinhos. No app, texto vazio usa o padrão;
+  // o editor recusa aplicar texto vazio (apague a linha
+  // para voltar ao padrão). Tipo errado o editor recusa.
   textos: {
-    tocandoAgora: "Tocando agora",
-    statusParado: "Toque em ▶ para ouvir",
-    statusTocando: "Você está ouvindo {nome} ao vivo.",
-    statusConectando: "Conectando à rádio…",
-    statusReconectando: "Reconectando…",
-    statusCarregando: "Carregando o áudio…",
-    statusPausado: "Pausado. Toque em ▶ para ouvir de novo.",
-    statusErroConexao: "Não consegui conectar ao stream. Confira se a rádio está no ar e toque para tentar de novo.",
-    statusDesligado: "Desligado pelo temporizador. Toque em ▶ para ouvir de novo.",
-    statusVaiDesligar: "A rádio vai desligar sozinha em {minutos} minutos.",
+    playerOficialBotao: "Ouvir no player oficial",
+    playerOficialAviso: "O player oficial precisa de internet e não carregou aqui. Toque no botão abaixo para ouvir no player oficial da rádio.",
+    botaoProgramacao: "Programação",
+    aSeguir: "A seguir",
+    aSeguirAmanha: "A seguir (amanhã)",
+    programacaoSemGrade: "A grade deste dia ainda não foi cadastrada. A rádio segue no ar.",
+    programacaoVazia: "Sem programas cadastrados para este dia.",
+    programacaoErro: "Não foi possível carregar. Abra o app pelo endereço publicado na internet e confira a internet.",
+    noArAgora: "No ar agora",
+    participeBotao: "Participe",
+    participeTitulo: "Participe",
+    participeFechar: "Fechar",
+    participeAviso: "Cada opção abre o WhatsApp com a mensagem pronta.",
+    partOracao: "Pedido de oração",
+    partOracaoSub: "Queremos orar por você",
+    partOracaoMsg: "Olá, {nome}! Quero fazer um pedido de oração:",
+    partTestemunho: "Meu testemunho",
+    partTestemunhoSub: "Conte o que Deus fez",
+    partTestemunhoMsg: "Olá, {nome}! Quero contar meu testemunho:",
+    partAudio: "Mandar um áudio",
+    partAudioSub: "Grave no WhatsApp",
+    partAudioMsg: "Olá, {nome}! Vou mandar um áudio para a rádio.",
+    partMusica: "Pedir música",
+    partMusicaSub: "Escolha seu louvor",
+    partVoto: "Votar no louvor",
+    partVotoSub: "O destaque da semana",
+    partVotoMsg: "Olá, {nome}! Meu voto para o louvor da semana é:",
     statusInstalado: "Aplicativo instalado. Bom som!",
     botaoInstalar: "📲 Instalar o app",
     botaoInstalado: "✅ Aplicativo instalado",
@@ -75,10 +130,6 @@ window.RADIO_CONFIG = {
     botaoPedirMusica: "Pedir música no WhatsApp",
     pausarSlides: "Pausar slides",
     retomarSlides: "Retomar slides",
-    desligarNao: "Desligar: não",
-    desligar15: "Desligar: 15 min",
-    desligar30: "Desligar: 30 min",
-    desligar60: "Desligar: 1 hora",
     instalarArquivo: "Para instalar, primeiro publique a página no GitHub Pages e abra o endereço https:// no celular. Abrindo o arquivo solto, o navegador não instala.",
     instalarIos: "No iPhone/iPad: toque em Compartilhar no navegador e depois em “Adicionar à Tela de Início”.",
     instalarAndroid: "No Android: abra o menu ⋮ do Chrome e toque em “Instalar app” ou “Adicionar à tela inicial”. Se a opção não aparecer, feche e abra o link de novo depois de alguns segundos.",
@@ -86,42 +137,30 @@ window.RADIO_CONFIG = {
     jaInstalado: "O aplicativo já está instalado neste aparelho.",
     linkCopiado: "Link copiado. É só colar onde quiser compartilhar.",
     compartilharTexto: "Ouça {nome} ao vivo: {slogan}",
-    erroStreamSemLink: "Falta configurar o link do stream no arquivo config.js.",
-    erroStreamInvalido: "O link do stream no config.js não é um endereço válido.",
-    erroStreamSenha: "O link do stream não pode conter senha. Cole só o endereço de escuta.",
-    erroStreamProtocolo: "O link do stream precisa começar com https://.",
-    erroStreamHttp: "O stream está em http:// e o navegador bloqueia. É preciso um link https://.",
-    statusSinalInstavel: "Sinal instável, aguardando o áudio…",
-    statusTransmissaoEncerrou: "A transmissão encerrou a conexão.",
-    statusNaoConectou: "Não consegui conectar.",
-    statusAudioTravou: "O áudio travou. Reconectando…",
-    statusSinalTravou: "O sinal travou. Reconectando…",
-    statusNovaTentativa: "Nova tentativa em {segundos}s…",
     copiarReserva: "Copie o endereço da barra do navegador: {link}",
     copiarSemLink: "Publique a página no GitHub Pages para ter um link para compartilhar.",
     pedirMusicaTexto: "Olá, {nome}! Quero pedir uma música:",
     slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
     slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
-    slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
-    toqueParaOuvir: "▶ Toque para ouvir"
+    slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js."
   },
 
-  // Tamanhos da tela em px (logoAltura em % da altura).
+  // Tamanhos da tela em px (logoAltura em % da altura da tela).
   tamanhos: {
-    hora: 30,
+    hora: 26,
     dataTemp: 14,
     tituloSlide: 20,
     textoSlide: 15,
-    musica: 16,
     status: 14,
     botoes: 13,
-    logoAltura: 18
+    logoAltura: 13
   },
 
   // Slides de comerciais/anunciantes e avisos.
   slides: [
     {
       imagem: "slides/exemplo-anuncie.png",
+      alt: "",
       titulo: "",
       texto: "",
       link: "",
@@ -129,8 +168,17 @@ window.RADIO_CONFIG = {
     },
     {
       imagem: "slides/exemplo-programacao.png",
+      alt: "",
       titulo: "",
       texto: "",
+      link: "",
+      segundos: 6
+    },
+    {
+      imagem: "",
+      alt: "",
+      titulo: "É você quem faz.",
+      texto: "Slide só de texto: edite no config.js ou apague este bloco.",
       link: "",
       segundos: 6
     }

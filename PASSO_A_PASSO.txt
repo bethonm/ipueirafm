@@ -4,7 +4,7 @@ Manual completo de uso e configuração: MANUAL.txt
 
 O QUE É
 -------
-É uma página instalável (PWA), no estilo da Ipueira FM: a pessoa abre
+É uma página instalável (PWA): a pessoa abre
 o link, toca em play e escuta; se quiser, instala o ícone no celular.
 Não é aplicativo de Play Store e não tem custo de hospedagem no
 GitHub Pages.
@@ -13,12 +13,12 @@ COLOCAR A LOGO, O SITE E AS REDES SOCIAIS
 -----------------------------------------
 1. LOGO DA PÁGINA: substitua o arquivo logo/logo.png (PNG) pela
    logo da rádio. Pode ser retangular (deitada) ou quadrada: a
-   página ajusta sem cortar, numa caixa branca. Logo por link
+   página ajusta sem cortar. Logo por link
    https:// não é aceita: precisa ser o arquivo logo/logo.png.
-2. ÍCONE DO APLICATIVO INSTALADO: fica na pasta icons/. Para trocar,
+2. ÍCONE DO APLICATIVO INSTALADO: fica na pasta icons/ (inclui favicon-64.png). Para trocar,
    substitua os arquivos mantendo nomes e tamanhos (192x192, 512x512,
-   maskable 512x512, apple 180x180) — ou troque a logo pelo Editar_App.pyw,
-   que gera os ícones sozinho.
+   maskable 512x512, apple 180x180, favicon-64.png 64x64) — ou mande a logo para o Muse
+   gerar os ícones prontos.
 3. SITE E REDES: o site oficial já está preenchido no
    config.js (https://ipueirafm.ismyradio.com/) — clicar na
    logo abre esse endereço e o ícone de site aparece. As redes
@@ -28,53 +28,84 @@ COLOCAR A LOGO, O SITE E AS REDES SOCIAIS
    também fica escondido.
 4. WHATSAPP: no config.js, campo whatsapp, só números com DDI e DDD.
    Exemplo: whatsapp: "5583999999999",
-   Isso liga o ícone do WhatsApp e o botão "Pedir música no WhatsApp".
-5. ATENÇÃO: o repositório do GitHub é público. O link do stream e o
-   número de WhatsApp colocados no config.js ficam visíveis para
-   qualquer pessoa que abrir o repositório. Nunca coloque senha ali.
+   Isso liga o ícone do WhatsApp e o menu "Participe"
+   (oração, testemunho, áudio, pedir música, votar no
+   louvor pelo WhatsApp). Sem WhatsApp, o menu não aparece.
+5. ATENÇÃO: o repositório do GitHub é público. O token PÚBLICO
+   do player Caster.fm e o número de WhatsApp colocados no
+   config.js ficam visíveis para qualquer pessoa — o token do
+   player é público por desenho e não é senha. Nunca coloque
+   senha do painel ali.
 
 SLIDES DE FOTOS, TEXTOS E COMERCIAIS DE ANUNCIANTES
 ---------------------------------------------------
 A área de slides fica abaixo da faixa hora/data/temperatura e passa sozinha,
 com setas, pontinhos, arrastar no celular e botão "Pausar slides".
 1. Coloque as fotos dos comerciais na pasta slides/.
-   Tamanho ideal: 1200x628 — a arte aparece INTEIRA.
-   Outro tamanho aparece inteiro com fundo nas laterais.
+   Tamanho ideal: 1200x628 — a arte aparece INTEIRA (a caixa
+   total não é exatamente essa proporção: caixa de altura
+   fixa, legenda em faixa EM CIMA da foto e tela baixa
+   compacta a caixa). Outro tamanho aparece inteiro com fundo
+   nas laterais e/ou em cima/embaixo.
+   Formato: PNG ou JPG (WebP o editor não aceita; converta).
 2. No config.js, na lista slides, cada bloco é um slide:
    imagem: "slides/nome-da-foto.png",  (ou "" p/ slide só de texto)
+   alt: "Texto alternativo da foto",
    titulo: "Nome do anunciante",
    texto: "Promoção, endereço, telefone...",
    link: "https://site-ou-whatsapp-do-anunciante",
    segundos: 6
-   Clicar no slide abre o link em nova aba. Link vazio ou sem
-   https:// = slide sem clique.
+   Clicar no slide abre o link em nova aba. Link também pode
+   ser tel:+55DDDnumero brasileiro válido (faz ligação, com
+   o número em texto). Link vazio/inválido = slide sem clique.
 3. Slide só de texto: imagem: "" e preencha titulo e texto.
 4. Para adicionar, copie um bloco inteiro e troque os dados.
    Para tirar, apague o bloco. slides: [] esconde a área inteira.
-5. Os dois slides de exemplo que já vêm no pacote são só
-   exemplos: troque pelos comerciais de verdade
+5. Os dois slides de exemplo e o slide de texto que já vêm no
+   pacote são só exemplos: troque pelos comerciais de verdade
    antes de divulgar.
+
+
+PROGRAMAÇÃO DA SEMANA (pasta programacao/)
+------------------------------------------
+Um arquivo .txt por dia (domingo.txt ... sabado.txt), um
+programa por linha:
+  08:00-09:00 | Nome do programa | Nome do locutor
+No pacote a grade vem VAZIA (só comentários com o formato):
+a faixa "No ar agora" fica escondida e o botão Programação
+avisa que a grade ainda não foi cadastrada — nada inventado.
+Edite os .txt na mão (UTF-8); o editor valida ao aplicar e
+barra linha inválida nomeando arquivo e linha. Pasta
+apagada é recriada vazia ao aplicar, com aviso. Horário é
+sempre o da rádio (America/Recife).
+
+ATUALIZAR DA v1.41 PARA A v1.42
+-------------------------------
+NÃO extraia o zip novo por cima sem guardar o config.js
+editado (WhatsApp/YouTube/slides se perdem): guarde uma
+cópia, extraia a v1.42, abra o editor novo e copie os
+valores guardados. Voltar atrás = restaurar o pacote
+inteiro da v1.41 (zip + config), não só o editor.
 
 CORES DO APP
 ------------
 No config.js, bloco cores: mude os códigos #RRGGBB de fundo,
 destaque e textos. Exemplos prontos no MANUAL.txt.
 
-STREAM
-------
-- Já está colocado no config.js (linha streamUrl, endereço da
-  Caster.fm com token — não apague o trecho ?token=...).
-- ATENÇÃO: repositório público do GitHub mostra esse endereço
-  com o token para qualquer pessoa. Se isso for problema,
-  peça ao streaming um link sem token antes de publicar.
-- Se um dia mudar, troque só o endereço entre as aspas dessa linha.
-- O link PRECISA começar com https://. Stream só http:// é bloqueado
-  pelo navegador na página segura.
-- MÚSICA EM EXECUÇÃO: a página procura sozinha no servidor do
-  stream (Icecast/Shoutcast). Se o painel der um endereço próprio,
-  cole em musicaAtualUrl. Sem título de verdade, a caixa fica
-  escondida, sem inventar música.
-- HORA/DATA/TEMPERATURA: faixa abaixo da logo com a hora do aparelho,
+PLAYER OFICIAL CASTER.FM
+-----------------------
+- No plano gratuito só o player próprio do Caster.fm pode
+  tocar: esta página usa o player oficial embutido deles
+  (widget), sem link direto de stream e sem autoplay —
+  o ouvinte toca no PLAY do player.
+- No config.js, bloco caster: publicToken (token público
+  do "Get embed code", não é senha), theme light/dark e
+  color com 6 dígitos hex sem # (entregue: light/6C2BDD).
+  Troque pelo editor (aba Rádio) e APLICAR/republicar.
+- O player precisa de internet e nunca fica no cache.
+  Se não carregar, aparece o botão "Ouvir no player
+  oficial" para https://ipueirafm.ismyradio.com/player.
+- HORA/DATA/TEMPERATURA: faixa abaixo da logo com hora certa,
   calendário e temperatura de Ipueira-RN (já configurada:
   mostrarTemperatura + latitude/longitude).
   Ligue/desligue em mostrarRelogio/mostrarTemperatura no config.js.
@@ -89,11 +120,18 @@ PUBLICAR GRÁTIS NO GITHUB PAGES
 4. Deixe como Public e clique em Create repository.
 5. Na página do repositório, clique em "uploading an existing file"
    (ou Add file > Upload files).
-6. Envie SÓ os arquivos do app: index.html, style.css, app.js,
-   config.js, manifest.webmanifest, sw.js, og.png e as pastas
-   icons, logo e slides. NÃO envie Editar_App.pyw, MANUAL.txt,
-   PASSO_A_PASSO.txt, backups (.bak) nem o .zip. (O zip gerado
-   pelo editor já vem só com a lista certa.)
+6. Envie SÓ os arquivos do app, um a um (nunca as pastas
+   inteiras): index.html, style.css, app.js, config.js,
+   manifest.webmanifest, sw.js, og.png, icons/icon-192.png,
+   icons/icon-512.png, icons/maskable-512.png,
+   icons/apple-touch-icon.png, icons/favicon-64.png,
+   logo/logo.png e a foto de cada slide citada no config.js
+   (slides/<nome-da-foto>). NÃO arraste as pastas icons, logo
+   e slides: dentro delas ficam LEIA-ME.txt e backups
+   (.bak-...) de imagem com EXIF/GPS, que não podem ser
+   publicados. Também NÃO envie Editar_App.pyw, MANUAL.txt,
+   PASSO_A_PASSO.txt, .env, notas nem o .zip. (O zip gerado
+   pelo editor já vem só com essa lista de arquivos.)
 7. Clique em Commit changes.
 8. Abra Settings > Pages.
 9. Em "Build and deployment", Source: Deploy from a branch.
@@ -102,50 +140,63 @@ PUBLICAR GRÁTIS NO GITHUB PAGES
     O endereço aparece no topo, parecido com:
     https://seu-usuario.github.io/ipueirafm949/
 
+11. ENDEREÇO PÚBLICO (prévia do WhatsApp): copie esse endereço,
+    abra o Editar_App.pyw, cole em "Endereço público do app",
+    clique APLICAR e gerar zip e reenvie os arquivos ao GitHub
+    (passos 5-7). Sem isso, a prévia ao compartilhar pode vir
+    sem imagem. Depois cole o link numa conversa do WhatsApp
+    e confira se aparecem nome e imagem da rádio.
+
 TESTAR ANTES DE DIVULGAR
 ------------------------
 1. Abra o endereço no celular (Android e, se possível, iPhone).
-2. Toque em play e confirme que o som sai. A linha de status abaixo
-   do botão mostra "Você está ouvindo..." só com o áudio tocando.
+2. Toque no PLAY do player oficial do Caster.fm e confirme
+   que o som sai e a faixa aparece no próprio player.
 3. Toque em "Instalar o app". No Android/Chrome, a instalação pode
    abrir direto; se não abrir, a página mostra o caminho pelo menu
    do navegador. No iPhone: Compartilhar > Adicionar à Tela de Início.
-4. Confira os ícones das redes, o botão de mudo, o volume e o
-   "Compartilhar no WhatsApp".
+4. Confira os ícones das redes, o volume no player oficial
+   e o "Compartilhar no WhatsApp".
 5. Se algo estiver errado no config.js, corrija no GitHub (clique no
    arquivo > lápis de editar > Commit changes). A página busca a
-   versão nova primeiro (prazo de 4s); rede lenta/sem internet
-  usa o cache.
+   versão nova primeiro; o config.js espera a rede por até
+   15s sempre (dentro do prazo, config novo; cópia velha só
+   sem internet ou após 15s; erro do servidor, ex.: 500, não
+   serve cópia velha) e os demais arquivos caem para o
+   cache em 4s de rede lenta/sem internet.
 
 O QUE ESTA PÁGINA FAZ
 ---------------------
-- Logo da rádio em caixa branca (nome e slogan já estão na logo);
+- Logo da rádio (nome e slogan já estão na logo);
   clicar na logo abre o site oficial
   https://ipueirafm.ismyradio.com/ em nova aba.
-- Faixa com a hora do aparelho, data e temperatura de
+- Faixa com hora certa ao vivo, data e temperatura de
   Ipueira-RN.
 - Área de slides de fotos/textos/comerciais, passando sozinha,
   com setas, pontinhos, arrastar e pausar.
-- "Tocando agora" procura o título sozinha no servidor do stream
-  e só aparece com música de verdade.
-- Play/pausa, botão de mudo (mute) e controle de volume.
-  No iPhone/iPad o Safari ignora o volume da página: lá fica só o
-  botão de mudo e os botões físicos do aparelho.
-- Reconecta sozinha se cair (até 8 tentativas seguidas); se
-  desistir, tenta de novo quando a internet voltar.
-- Desligar sozinho em 15, 30 ou 60 minutos.
+- Player oficial embutido do Caster.fm COMPLETO (PLAY,
+  pausa, volume e faixa são dele; sem autoplay): no celular
+  estreito ele é escalado para o layout completo mostrar o
+  slider de volume ao lado do PLAY — confira arrastando o
+  volume. Se não carregar ou ficar pequeno, botão de
+  reserva para o pop-up oficial em tamanho cheio.
 - Botão "Instalar o app", com instrução se o
   navegador não oferecer a instalação direta.
 - "Compartilhar no WhatsApp" e "Copiar link".
 - Ícones clicáveis: WhatsApp, site, Instagram, Facebook, YouTube
   e TikTok (só aparecem os que tiverem link no config.js).
-- Botão "Pedir música no WhatsApp" quando o número está configurado.
-- Avisa na tela, sem fingir que está tocando, se o stream não
-  estiver configurado, estiver em http:// ou não responder.
+- Menu "Participe" (oração/testemunho/áudio/pedir música/
+  votar no louvor) quando o WhatsApp está configurado.
+- Botão "Programação" com a grade da semana e faixa
+  "No ar agora/A seguir" quando a grade está cadastrada
+  (pasta programacao/; vazia no pacote, sem inventar).
+- Avisa na tela e oferece o pop-up oficial se o player não
+  carregar (sem internet/bloqueador).
 
 LIMITES HONESTOS
 ----------------
-- Sem o stream respondendo em HTTPS, a página abre mas NÃO toca.
+- Sem internet, a página abre pelo cache mas o player não
+  toca; visual/marca/anúncios do player são do Caster.fm.
 - Trocar o nome no config.js muda título/compartilhar/status, mas o nome do aplicativo
   instalado fica no manifest.webmanifest.
 - O GitHub Pages hospeda só a página; quem transmite o áudio
@@ -159,8 +210,5 @@ prévia para ver. SÓ APLICAR grava na pasta SEM zip; APLICAR
 e gerar zip grava e gera o zip de publicação (lista branca:
 só arquivos do app, sem editor/backup/.env). DESCARTAR volta
 ao original. Salvar automaticamente vem DESLIGADO.
-Autoplay vem desligado; ligado, tenta tocar ao abrir e, se
-o navegador bloquear som sem toque (regra do Chrome/Safari,
-nenhum site fura), aparece o aviso grande Toque para ouvir em faixa no rodapé,
-sem cobrir a tela (o × fecha sem tocar): um toque e toca. Trocar a logo (PNG) pelo editor gera os
+Trocar a logo (PNG) pelo editor gera os
 ícones do app instalado e a imagem de compartilhamento.
